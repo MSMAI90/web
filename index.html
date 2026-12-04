@@ -504,7 +504,7 @@
         showDoneStage();
       } catch (err) {
         console.error('Submit error:', err);
-        showFormError('تعذر حفظ الرابط حالياً. تأكد من صلاحيات الجدول في Supabase أو أعد المحاولة.');
+        showFormError('خطأ Supabase: ' + (err?.message || err?.code || JSON.stringify(err)));
         submitBtn.disabled = false;
         submitBtn.textContent = 'نشر رابطي في القائمة 🚀';
       }
