@@ -73,12 +73,12 @@
         </a>
 
         <button
-          id="manualConfirmBtn"
+          id="confirmStepBtn"
           type="button"
-          onclick="completeCurrentStep(true)"
+          onclick="advanceStep()"
           class="hidden w-full py-3 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-sm transition cursor-pointer"
         >
-          تم فتح الرابط — انتقل للخطوة التالية ✅
+          تأكيد الفتح والانتقال للتالي ✅
         </button>
 
         <div id="statusBox" class="hidden rounded-xl p-3 text-xs font-medium leading-relaxed"></div>
@@ -169,409 +169,99 @@
     const FIXED_FIRST_URL = 'https://temu.com/u/DtsYA8aVSqP6UO';
     const REQUIRED_CLICKS_COUNT = 3;
     const DEVICE_SUBMITTED_KEY = 'temu_rotator_submitted_v1';
-    const SESSION_STATE_KEY = 'temu_rotator_session_v4';
+    const PROGRESS_KEY = 'temu_rotator_progress_final_v1';
 
     let db = null;
     try {
       if (window.supabase && typeof window.supabase.createClient === 'function') {
         db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
       }
-    } catch (e) {
-      console.error('Supabase init error:', e);
-    }
+    } catch {}
 
     let queue = [
-      {
-        id: null,
-        name: 'المشرف',
-        url: FIXED_FIRST_URL,
-        clicks: 0,
-        isFixed: true
-      }
+      { id: null, name: 'المشرف', url: FIXED_FIRST_URL, clicks: 0, isFixed: true }
     ];
     let currentIndex = 0;
-    let linkOpened = false;
-    let openedAt = 0;
-    let leftPageAt = 0;
-    let clickIncrementedForCurrent = false;
-    let isAdvancingStep = false;
-    let autoAdvanceTimer = null;
+    let pendingAdvance = false;
+    let clickRecorded = false;
+    let busy = false;
 
-    function getSessionState() {
+    function readState() {
       try {
-        const raw = sessionStorage.getItem(SESSION_STATE_KEY);
-        if (!raw) return {};
-        const parsed = JSON.parse(raw);
-        return parsed && typeof parsed === 'object' ? parsed : {};
+        const raw = sessionStorage.getItem(PROGRESS_KEY) || localStorage.getItem(PROGRESS_KEY);
+        return raw ? JSON.parse(raw) : {};
       } catch {
         return {};
       }
     }
 
-    function saveSessionState(extra = {}) {
+    function writeState(data) {
       try {
-        const current = getSessionState();
-        const safeQueue = Array.isArray(queue) && queue.length > 0 ? queue : (Array.isArray(current.queue) ? current.queue : []);
-        const safeIndex = typeof currentIndex === 'number' && !Number.isNaN(currentIndex) ? currentIndex : 0;
+        const str = JSON.stringify(data);
+        sessionStorage.setItem(PROGRESS_KEY, str);
+        localStorage.setItem(PROGRESS_KEY, str);
+      } catch {}
+    }
 
-        const next = {
-          queue: safeQueue,
-          currentIndex: safeIndex,
-          pendingStepIndex: current.pendingStepIndex ?? null,
-          pendingOpenedAt: current.pendingOpenedAt ?? 0,
-          ...extra
-        };
-        sessionStorage.setItem(SESSION_STATE_KEY, JSON.stringify(next));
-      } catch (e) {
-        console.error('Session save error:', e);
-      }
+    function clearState() {
+      try {
+        sessionStorage.removeItem(PROGRESS_KEY);
+        localStorage.removeItem(PROGRESS_KEY);
+      } catch {}
     }
 
     function normalizeUrl(raw) {
       if (!raw || typeof raw !== 'string') return null;
-      const trimmed = raw.trim();
       try {
-        const parsed = new URL(trimmed);
-        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-          return null;
-        }
-        return parsed.toString();
+        const u = new URL(raw.trim());
+        return (u.protocol === 'https:' || u.protocol === 'http:') ? u.toString() : null;
       } catch {
         return null;
       }
     }
 
     function isValidTemuUrl(raw) {
-      const normalized = normalizeUrl(raw);
-      if (!normalized) return false;
+      const norm = normalizeUrl(raw);
+      if (!norm) return false;
       try {
-        const host = new URL(normalized).hostname.toLowerCase();
-        return (
-          host === 'temu.com' ||
-          host.endsWith('.temu.com') ||
-          host === 'temu.to' ||
-          host.endsWith('.temu.to')
-        );
+        const host = new URL(norm).hostname.toLowerCase();
+        return host === 'temu.com' || host.endsWith('.temu.com') || host === 'temu.to' || host.endsWith('.temu.to');
       } catch {
         return false;
       }
     }
 
-    function setStatus(message, type = 'info') {
+    function setStatus(msg, type = 'info') {
       const box = document.getElementById('statusBox');
       if (!box) return;
-      box.classList.remove(
-        'hidden',
-        'bg-amber-500/10', 'border-amber-500/30', 'text-amber-300',
-        'bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300',
-        'bg-rose-500/10', 'border-rose-500/30', 'text-rose-300',
-        'bg-sky-500/10', 'border-sky-500/30', 'text-sky-300'
-      );
-
-      const styles = {
-        info: ['bg-sky-500/10', 'border-sky-500/30', 'text-sky-300'],
-        warn: ['bg-amber-500/10', 'border-amber-500/30', 'text-amber-300'],
-        success: ['bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300'],
-        error: ['bg-rose-500/10', 'border-rose-500/30', 'text-rose-300']
-      };
-
-      box.classList.add('border', ...(styles[type] || styles.info));
-      box.textContent = message;
+      box.className = 'rounded-xl p-3 text-xs font-medium leading-relaxed border';
+      if (type === 'success') {
+        box.classList.add('bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300');
+      } else if (type === 'warn') {
+        box.classList.add('bg-amber-500/10', 'border-amber-500/30', 'text-amber-300');
+      } else {
+        box.classList.add('bg-sky-500/10', 'border-sky-500/30', 'text-sky-300');
+      }
+      box.textContent = msg;
     }
 
     function clearStatus() {
       const box = document.getElementById('statusBox');
       if (!box) return;
-      box.classList.add('hidden');
+      box.className = 'hidden rounded-xl p-3 text-xs font-medium leading-relaxed';
       box.textContent = '';
     }
 
     function updateProgressUI() {
       const total = Math.max(queue.length, 1);
-      const completed = Math.min(currentIndex, total);
-      const percent = Math.round((completed / total) * 100);
-
-      document.getElementById('stepLabel').textContent = `الخطوة ${Math.min(currentIndex + 1, total)} من ${total}`;
-      document.getElementById('progressPercent').textContent = `${percent}%`;
-      document.getElementById('progressBar').style.width = `${percent}%`;
-    }
-
-    function renderCurrentItem() {
-      clearStatus();
-      document.getElementById('manualConfirmBtn').classList.add('hidden');
-      if (autoAdvanceTimer) {
-        clearTimeout(autoAdvanceTimer);
-        autoAdvanceTimer = null;
-      }
-
-      linkOpened = false;
-      openedAt = 0;
-      leftPageAt = 0;
-      clickIncrementedForCurrent = false;
-      isAdvancingStep = false;
-
-      if (!Array.isArray(queue) || queue.length === 0) {
-        queue = [{
-          id: null,
-          name: 'المشرف',
-          url: FIXED_FIRST_URL,
-          clicks: 0,
-          isFixed: true
-        }];
-        currentIndex = 0;
-      }
-
-      if (currentIndex >= queue.length) {
-        showSubmitStage();
-        return;
-      }
-
-      const item = queue[currentIndex];
-      updateProgressUI();
-
-      document.getElementById('currentSlotBadge').textContent = `الرابط #${currentIndex + 1} من ${queue.length}`;
-      document.getElementById('currentOwnerLabel').textContent = item.isFixed ? 'الرابط المثبّت' : `بواسطة: ${item.name || 'مشارك'}`;
-      document.getElementById('previewUrl').textContent = item.url;
-
-      const btn = document.getElementById('openLinkBtn');
-      btn.href = item.url;
-      btn.textContent = `فتح الرابط #${currentIndex + 1} والبدء بالتحقق 🔗`;
+      const stepNum = Math.min(currentIndex + 1, total);
+      const pct = Math.round((Math.min(currentIndex, total) / total) * 100);
+      document.getElementById('stepLabel').textContent = `الخطوة ${stepNum} من ${total}`;
+      document.getElementById('progressPercent').textContent = `${pct}%`;
+      document.getElementById('progressBar').style.width = `${pct}%`;
     }
 
     function showSubmitStage() {
       document.getElementById('progressSection').classList.add('hidden');
       document.getElementById('referralStage').classList.add('hidden');
-      document.getElementById('doneStage').classList.add('hidden');
-      document.getElementById('submitStage').classList.remove('hidden');
-    }
-
-    function showDoneStage() {
-      document.getElementById('progressSection').classList.add('hidden');
-      document.getElementById('referralStage').classList.add('hidden');
-      document.getElementById('submitStage').classList.add('hidden');
-      document.getElementById('doneStage').classList.remove('hidden');
-    }
-
-    async function loadParticipantsCount() {
-      const el = document.getElementById('totalParticipants');
-      if (!el || !db) return;
-
-      try {
-        const { count, error } = await db
-          .from('links')
-          .select('*', { count: 'exact', head: true });
-
-        if (!error && typeof count === 'number') {
-          const totalWithFixed = count + 1;
-          el.textContent = `${totalWithFixed} رابط في النظام`;
-        }
-      } catch {}
-    }
-
-    async function buildReferralQueue() {
-      const saved = getSessionState();
-
-      if (Array.isArray(saved.queue) && saved.queue.length > 0) {
-        queue = saved.queue;
-        currentIndex = Number.isInteger(Number(saved.currentIndex)) ? Number(saved.currentIndex) : 0;
-
-        if (
-          saved.pendingStepIndex === currentIndex &&
-          Number(saved.pendingOpenedAt) > 0 &&
-          (Date.now() - Number(saved.pendingOpenedAt)) >= 800
-        ) {
-          const finishedItem = queue[currentIndex];
-          await incrementClickIfNeeded(finishedItem);
-          currentIndex += 1;
-          saveSessionState({
-            queue,
-            currentIndex,
-            pendingStepIndex: null,
-            pendingOpenedAt: 0
-          });
-        }
-
-        if (currentIndex >= queue.length) {
-          showSubmitStage();
-        } else {
-          renderCurrentItem();
-        }
-        return;
-      }
-
-      const built = [
-        {
-          id: null,
-          name: 'المشرف',
-          url: FIXED_FIRST_URL,
-          clicks: 0,
-          isFixed: true
-        }
-      ];
-
-      const seenUrls = new Set([FIXED_FIRST_URL.toLowerCase()]);
-
-      if (db) {
-        try {
-          const { data, error } = await db
-            .from('links')
-            .select('id, name, url, clicks, created_at')
-            .order('clicks', { ascending: true })
-            .order('created_at', { ascending: true })
-            .limit(20);
-
-          if (!error && Array.isArray(data)) {
-            for (const row of data) {
-              if (built.length >= REQUIRED_CLICKS_COUNT) break;
-              if (!row || !isValidTemuUrl(row.url)) continue;
-              const cleanUrl = normalizeUrl(row.url);
-              const key = cleanUrl.toLowerCase();
-              if (seenUrls.has(key)) continue;
-
-              seenUrls.add(key);
-              built.push({
-                id: row.id,
-                name: row.name || 'مشارك',
-                url: cleanUrl,
-                clicks: Number(row.clicks) || 0,
-                isFixed: false
-              });
-            }
-          }
-        } catch (err) {
-          console.error('Error loading links:', err);
-        }
-      }
-
-      queue = built;
-      currentIndex = 0;
-      saveSessionState({
-        queue,
-        currentIndex: 0,
-        pendingStepIndex: null,
-        pendingOpenedAt: 0
-      });
-      renderCurrentItem();
-    }
-
-    async function incrementClickIfNeeded(item) {
-      if (!db || !item || item.isFixed || item.id === null || item.id === undefined || clickIncrementedForCurrent) {
-        return;
-      }
-      clickIncrementedForCurrent = true;
-      try {
-        const nextClicks = (Number(item.clicks) || 0) + 1;
-        await db
-          .from('links')
-          .update({ clicks: nextClicks })
-          .eq('id', item.id);
-      } catch (err) {
-        console.error('Click update failed:', err);
-      }
-    }
-
-    function handleOpenCurrentLink() {
-      const item = queue[currentIndex];
-      if (!item) return;
-
-      linkOpened = true;
-      openedAt = Date.now();
-      leftPageAt = 0;
-
-      saveSessionState({
-        queue,
-        currentIndex,
-        pendingStepIndex: currentIndex,
-        pendingOpenedAt: openedAt
-      });
-
-      document.getElementById('manualConfirmBtn').classList.remove('hidden');
-      setStatus('تم فتح الرابط. ارجع لهذه الصفحة ليتقدم العداد تلقائياً، أو اضغط الزر الأخضر للانتقال فوراً.', 'info');
-
-      if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
-      autoAdvanceTimer = setTimeout(() => {
-        if (linkOpened && !isAdvancingStep) {
-          completeCurrentStep(true);
-        }
-      }, 3500);
-    }
-
-    async function completeCurrentStep(force = false) {
-      const saved = getSessionState();
-      const hasPendingForCurrent = saved.pendingStepIndex === currentIndex && Number(saved.pendingOpenedAt) > 0;
-
-      if ((!force && !linkOpened && !hasPendingForCurrent) || isAdvancingStep) {
-        return;
-      }
-
-      isAdvancingStep = true;
-      linkOpened = false;
-
-      if (autoAdvanceTimer) {
-        clearTimeout(autoAdvanceTimer);
-        autoAdvanceTimer = null;
-      }
-
-      const item = queue[currentIndex];
-      await incrementClickIfNeeded(item);
-
-      currentIndex += 1;
-      saveSessionState({
-        queue,
-        currentIndex,
-        pendingStepIndex: null,
-        pendingOpenedAt: 0
-      });
-
-      if (currentIndex < queue.length) {
-        updateProgressUI();
-        setStatus('تم احتساب الخطوة! جاري الانتقال للرابط التالي...', 'success');
-        setTimeout(() => {
-          renderCurrentItem();
-        }, 250);
-      } else {
-        document.getElementById('progressBar').style.width = '100%';
-        document.getElementById('progressPercent').textContent = '100%';
-        document.getElementById('stepLabel').textContent = `الخطوة ${queue.length} من ${queue.length}`;
-        setStatus('اكتملت جميع الروابط المطلوبة! جاري فتح نموذج إضافة رابطك...', 'success');
-        setTimeout(() => {
-          isAdvancingStep = false;
-          showSubmitStage();
-        }, 350);
-      }
-    }
-
-    document.addEventListener('visibilitychange', () => {
-      if (isAdvancingStep) return;
-
-      if (document.hidden) {
-        if (linkOpened && !leftPageAt) {
-          leftPageAt = Date.now();
-        }
-      } else if (linkOpened) {
-        completeCurrentStep(true);
-      }
-    });
-
-    window.addEventListener('focus', () => {
-      if (!isAdvancingStep && linkOpened && openedAt && (Date.now() - openedAt) >= 800) {
-        completeCurrentStep(true);
-      }
-    });
-
-    window.addEventListener('pageshow', () => {
-      if (isAdvancingStep) return;
-      const saved = getSessionState();
-      if (
-        saved.pendingStepIndex === currentIndex &&
-        Number(saved.pendingOpenedAt) > 0 &&
-        (Date.now() - Number(saved.pendingOpenedAt)) >= 800
-      ) {
-        completeCurrentStep(true);
-      }
-    });
-
-    function showFormError(msg) {
-      const errBox = document.getElementById('formError');
-      errBox.textContent = msg;
-      e
+      document.getElementById('doneStage').
