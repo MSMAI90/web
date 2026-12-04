@@ -75,7 +75,7 @@
         <button
           id="manualConfirmBtn"
           type="button"
-          onclick="completeCurrentStep()"
+          onclick="completeCurrentStep(true)"
           class="hidden w-full py-3 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-sm transition cursor-pointer"
         >
           تم فتح الرابط — انتقل للخطوة التالية ✅
@@ -169,7 +169,7 @@
     const FIXED_FIRST_URL = 'https://temu.com/u/DtsYA8aVSqP6UO';
     const REQUIRED_CLICKS_COUNT = 3;
     const DEVICE_SUBMITTED_KEY = 'temu_rotator_submitted_v1';
-    const SESSION_STATE_KEY = 'temu_rotator_session_v3';
+    const SESSION_STATE_KEY = 'temu_rotator_session_v4';
 
     let db = null;
     try {
@@ -190,12 +190,12 @@
       }
     ];
     let currentIndex = 0;
-    let awaitingReturn = false;
+    let linkOpened = false;
     let openedAt = 0;
     let leftPageAt = 0;
     let clickIncrementedForCurrent = false;
     let isAdvancingStep = false;
-    let fallbackTimer = null;
+    let autoAdvanceTimer = null;
 
     function getSessionState() {
       try {
@@ -299,12 +299,12 @@
     function renderCurrentItem() {
       clearStatus();
       document.getElementById('manualConfirmBtn').classList.add('hidden');
-      if (fallbackTimer) {
-        clearTimeout(fallbackTimer);
-        fallbackTimer = null;
+      if (autoAdvanceTimer) {
+        clearTimeout(autoAdvanceTimer);
+        autoAdvanceTimer = null;
       }
 
-      awaitingReturn = false;
+      linkOpened = false;
       openedAt = 0;
       leftPageAt = 0;
       clickIncrementedForCurrent = false;
@@ -365,9 +365,7 @@
           const totalWithFixed = count + 1;
           el.textContent = `${totalWithFixed} رابط في النظام`;
         }
-      } catch {
-        // الإبقاء على النص الافتراضي دون تعطيل الصفحة
-      }
+      } catch {}
     }
 
     async function buildReferralQueue() {
@@ -380,7 +378,7 @@
         if (
           saved.pendingStepIndex === currentIndex &&
           Number(saved.pendingOpenedAt) > 0 &&
-          (Date.now() - Number(saved.pendingOpenedAt)) >= 1000
+          (Date.now() - Number(saved.pendingOpenedAt)) >= 800
         ) {
           const finishedItem = queue[currentIndex];
           await incrementClickIfNeeded(finishedItem);
@@ -476,7 +474,7 @@
       const item = queue[currentIndex];
       if (!item) return;
 
-      awaitingReturn = true;
+      linkOpened = true;
       openedAt = Date.now();
       leftPageAt = 0;
 
@@ -487,31 +485,31 @@
         pendingOpenedAt: openedAt
       });
 
-      setStatus('تم فتح الرابط. عند رجوعك لهذه الصفحة سيتم نقلك تلقائياً، أو اضغط الزر الأخضر للانتقال فوراً.', 'info');
       document.getElementById('manualConfirmBtn').classList.remove('hidden');
+      setStatus('تم فتح الرابط. ارجع لهذه الصفحة ليتقدم العداد تلقائياً، أو اضغط الزر الأخضر للانتقال فوراً.', 'info');
 
-      if (fallbackTimer) clearTimeout(fallbackTimer);
-      fallbackTimer = setTimeout(() => {
-        if (awaitingReturn && !document.hidden && !isAdvancingStep) {
-          completeCurrentStep();
+      if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
+      autoAdvanceTimer = setTimeout(() => {
+        if (linkOpened && !isAdvancingStep) {
+          completeCurrentStep(true);
         }
-      }, 6500);
+      }, 3500);
     }
 
-    async function completeCurrentStep() {
+    async function completeCurrentStep(force = false) {
       const saved = getSessionState();
       const hasPendingForCurrent = saved.pendingStepIndex === currentIndex && Number(saved.pendingOpenedAt) > 0;
 
-      if ((!awaitingReturn && !hasPendingForCurrent) || isAdvancingStep) {
+      if ((!force && !linkOpened && !hasPendingForCurrent) || isAdvancingStep) {
         return;
       }
 
       isAdvancingStep = true;
-      awaitingReturn = false;
+      linkOpened = false;
 
-      if (fallbackTimer) {
-        clearTimeout(fallbackTimer);
-        fallbackTimer = null;
+      if (autoAdvanceTimer) {
+        clearTimeout(autoAdvanceTimer);
+        autoAdvanceTimer = null;
       }
 
       const item = queue[currentIndex];
@@ -526,43 +524,38 @@
       });
 
       if (currentIndex < queue.length) {
-        setStatus('تم التحقق من الرابط السابق! جاري تجهيز الرابط التالي...', 'success');
+        updateProgressUI();
+        setStatus('تم احتساب الخطوة! جاري الانتقال للرابط التالي...', 'success');
         setTimeout(() => {
           renderCurrentItem();
-        }, 350);
+        }, 250);
       } else {
         document.getElementById('progressBar').style.width = '100%';
         document.getElementById('progressPercent').textContent = '100%';
+        document.getElementById('stepLabel').textContent = `الخطوة ${queue.length} من ${queue.length}`;
         setStatus('اكتملت جميع الروابط المطلوبة! جاري فتح نموذج إضافة رابطك...', 'success');
         setTimeout(() => {
           isAdvancingStep = false;
           showSubmitStage();
-        }, 450);
+        }, 350);
       }
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (!awaitingReturn || isAdvancingStep) return;
+      if (isAdvancingStep) return;
 
       if (document.hidden) {
-        if (!leftPageAt) {
+        if (linkOpened && !leftPageAt) {
           leftPageAt = Date.now();
         }
-      } else {
-        const elapsedMs = leftPageAt ? (Date.now() - leftPageAt) : (Date.now() - openedAt);
-        if (elapsedMs >= 1000) {
-          completeCurrentStep();
-        } else {
-          setStatus('يبدو أنك رجعت بسرعة؛ انتظر ثانيتين أو اضغط زر "تم فتح الرابط" للانتقال.', 'warn');
-          awaitingReturn = true;
-          leftPageAt = Date.now();
-        }
+      } else if (linkOpened) {
+        completeCurrentStep(true);
       }
     });
 
     window.addEventListener('focus', () => {
-      if (!isAdvancingStep && awaitingReturn && openedAt && (Date.now() - openedAt) >= 1800) {
-        completeCurrentStep();
+      if (!isAdvancingStep && linkOpened && openedAt && (Date.now() - openedAt) >= 800) {
+        completeCurrentStep(true);
       }
     });
 
@@ -572,4 +565,13 @@
       if (
         saved.pendingStepIndex === currentIndex &&
         Number(saved.pendingOpenedAt) > 0 &&
-        (Date.now()
+        (Date.now() - Number(saved.pendingOpenedAt)) >= 800
+      ) {
+        completeCurrentStep(true);
+      }
+    });
+
+    function showFormError(msg) {
+      const errBox = document.getElementById('formError');
+      errBox.textContent = msg;
+      e
