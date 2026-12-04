@@ -33,7 +33,7 @@
     <!-- شريط التقدم -->
     <section id="progressSection" class="space-y-2">
       <div class="flex items-center justify-between text-xs font-semibold text-slate-300">
-        <span id="stepLabel">الخطوة 1 من 1</span>
+        <span id="stepLabel">الخطوة 1 من 3</span>
         <span id="progressPercent" class="text-orange-400">0%</span>
       </div>
       <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
@@ -69,6 +69,15 @@
         >
           فتح الرابط والبدء بالتحقق 🔗
         </a>
+
+        <button
+          id="manualConfirmBtn"
+          type="button"
+          onclick="completeCurrentStep()"
+          class="hidden w-full py-3 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-sm transition cursor-pointer"
+        >
+          تم فتح الرابط — انتقل للخطوة التالية ✅
+        </button>
 
         <div id="statusBox" class="hidden rounded-xl p-3 text-xs font-medium leading-relaxed"></div>
       </div>
@@ -158,6 +167,7 @@
     const FIXED_FIRST_URL = 'https://temu.com/u/DtsYA8aVSqP6UO';
     const REQUIRED_CLICKS_COUNT = 3;
     const DEVICE_SUBMITTED_KEY = 'temu_rotator_submitted_v1';
+    const SESSION_STATE_KEY = 'temu_rotator_session_v2';
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -168,6 +178,30 @@
     let leftPageAt = 0;
     let clickIncrementedForCurrent = false;
     let fallbackTimer = null;
+
+    function saveSessionState(extra = {}) {
+      try {
+        const current = getSessionState();
+        const next = {
+          queue,
+          currentIndex,
+          pendingStepIndex: null,
+          pendingOpenedAt: 0,
+          ...current,
+          ...extra
+        };
+        sessionStorage.setItem(SESSION_STATE_KEY, JSON.stringify(next));
+      } catch {}
+    }
+
+    function getSessionState() {
+      try {
+        const raw = sessionStorage.getItem(SESSION_STATE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch {
+        return {};
+      }
+    }
 
     function normalizeUrl(raw) {
       if (!raw || typeof raw !== 'string') return null;
@@ -238,6 +272,7 @@
 
     function renderCurrentItem() {
       clearStatus();
+      document.getElementById('manualConfirmBtn').classList.add('hidden');
       if (fallbackTimer) {
         clearTimeout(fallbackTimer);
         fallbackTimer = null;
@@ -297,6 +332,36 @@
     }
 
     async function buildReferralQueue() {
+      const saved = getSessionState();
+
+      if (Array.isArray(saved.queue) && saved.queue.length > 0) {
+        queue = saved.queue;
+        currentIndex = Number(saved.currentIndex) || 0;
+
+        if (
+          saved.pendingStepIndex === currentIndex &&
+          saved.pendingOpenedAt &&
+          (Date.now() - saved.pendingOpenedAt) >= 1200
+        ) {
+          const finishedItem = queue[currentIndex];
+          await incrementClickIfNeeded(finishedItem);
+          currentIndex += 1;
+          saveSessionState({
+            queue,
+            currentIndex,
+            pendingStepIndex: null,
+            pendingOpenedAt: 0
+          });
+        }
+
+        if (currentIndex >= queue.length) {
+          showSubmitStage();
+        } else {
+          renderCurrentItem();
+        }
+        return;
+      }
+
       const built = [
         {
           id: null,
@@ -341,6 +406,12 @@
 
       queue = built;
       currentIndex = 0;
+      saveSessionState({
+        queue,
+        currentIndex: 0,
+        pendingStepIndex: null,
+        pendingOpenedAt: 0
+      });
       renderCurrentItem();
     }
 
@@ -368,7 +439,15 @@
       openedAt = Date.now();
       leftPageAt = 0;
 
+      saveSessionState({
+        queue,
+        currentIndex,
+        pendingStepIndex: currentIndex,
+        pendingOpenedAt: openedAt
+      });
+
       setStatus('تم فتح الرابط. انتظر قليلاً ثم ارجع إلى هذه الصفحة لإتمام التحقق.', 'info');
+      document.getElementById('manualConfirmBtn').classList.remove('hidden');
 
       if (fallbackTimer) clearTimeout(fallbackTimer);
       fallbackTimer = setTimeout(() => {
@@ -379,7 +458,7 @@
     }
 
     async function completeCurrentStep() {
-      if (!awaitingReturn) return;
+      if (!awaitingReturn && getSessionState().pendingStepIndex !== currentIndex) return;
       awaitingReturn = false;
       if (fallbackTimer) {
         clearTimeout(fallbackTimer);
@@ -390,19 +469,25 @@
       await incrementClickIfNeeded(item);
 
       currentIndex += 1;
+      saveSessionState({
+        queue,
+        currentIndex,
+        pendingStepIndex: null,
+        pendingOpenedAt: 0
+      });
 
       if (currentIndex < queue.length) {
         setStatus('تم التحقق من الرابط السابق! جاري تجهيز الرابط التالي...', 'success');
         setTimeout(() => {
           renderCurrentItem();
-        }, 500);
+        }, 450);
       } else {
         document.getElementById('progressBar').style.width = '100%';
         document.getElementById('progressPercent').textContent = '100%';
         setStatus('اكتملت جميع الروابط المطلوبة! جاري فتح نموذج إضافة رابطك...', 'success');
         setTimeout(() => {
           showSubmitStage();
-        }, 600);
+        }, 550);
       }
     }
 
@@ -427,6 +512,17 @@
 
     window.addEventListener('focus', () => {
       if (awaitingReturn && openedAt && (Date.now() - openedAt) >= 2000) {
+        completeCurrentStep();
+      }
+    });
+
+    window.addEventListener('pageshow', () => {
+      const saved = getSessionState();
+      if (
+        saved.pendingStepIndex === currentIndex &&
+        saved.pendingOpenedAt &&
+        (Date.now() - saved.pendingOpenedAt) >= 1200
+      ) {
         completeCurrentStep();
       }
     });
@@ -481,54 +577,4 @@
         if (Array.isArray(existing) && existing.length > 0) {
           showFormError('هذا الرابط مسجل مسبقاً في القائمة.');
           submitBtn.disabled = false;
-          submitBtn.textContent = 'نشر رابطي في القائمة 🚀';
-          return;
-        }
-
-        const { error: insertError } = await db
-          .from('links')
-          .insert([
-            {
-              name: cleanName,
-              url: cleanUrl,
-              clicks: 0
-            }
-          ]);
-
-        if (insertError) {
-          throw insertError;
-        }
-
-        localStorage.setItem(DEVICE_SUBMITTED_KEY, 'true');
-        await loadParticipantsCount();
-        showDoneStage();
-      } catch (err) {
-        console.error('Submit error:', err);
-        showFormError('خطأ Supabase: ' + (err?.message || err?.code || JSON.stringify(err)));
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'نشر رابطي في القائمة 🚀';
-      }
-    }
-
-    function copySiteLink() {
-      const siteUrl = window.location.href;
-      navigator.clipboard?.writeText(siteUrl).then(() => {
-        const fb = document.getElementById('copyFeedback');
-        fb.classList.remove('hidden');
-        setTimeout(() => fb.classList.add('hidden'), 2500);
-      }).catch(() => {});
-    }
-
-    (async function init() {
-      await loadParticipantsCount();
-
-      if (localStorage.getItem(DEVICE_SUBMITTED_KEY) === 'true') {
-        showDoneStage();
-        return;
-      }
-
-      await buildReferralQueue();
-    })();
-  </script>
-</body>
-</html>
+          submitBtn.textContent = 'نشر رابطي في
