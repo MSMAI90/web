@@ -1,267 +1,117 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>تبادل روابط Temu — 3 خطوات</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <style>
-    body {
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Kufi Arabic", sans-serif;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<title>دليل روابط Temu</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#080d1c;--card:#111a2d;--panel:#0b1324;--line:#293650;--muted:#aab5c8;--orange:#ff9a45;--green:#43d6a3}
+*{box-sizing:border-box}body{margin:0;padding:24px 14px;min-height:100vh;background:radial-gradient(ellipse at top,#1b2a46,transparent 58%),var(--bg);color:#f8fafc;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+main{max-width:760px;margin:auto}.hero,.panel{background:var(--card);border:1px solid var(--line);border-radius:25px;padding:clamp(20px,4vw,32px);box-shadow:0 20px 60px #0005}
+.hero{text-align:center}.pill{display:inline-block;padding:7px 14px;border-radius:99px;background:#ff9a4518;border:1px solid #a95d2e;color:#ffc18d;font-size:12px;font-weight:800}
+h1{font-size:clamp(27px,5vw,38px);margin:16px 0 8px}p{color:var(--muted);line-height:1.85;margin:0}
+.notice{margin-top:18px;padding:13px 15px;border-radius:14px;background:#16263c;border:1px solid #2d4968;color:#c7dcf6;font-size:13px;line-height:1.8;text-align:right}
+.section-title{font-size:21px;margin:30px 4px 14px}.toolbar{display:flex;gap:10px;margin:12px 0 16px}.toolbar input{flex:1}
+input{min-width:0;width:100%;padding:13px 14px;border-radius:13px;border:1px solid #3a4964;background:var(--panel);color:#fff;font-size:14px;outline:none}input:focus{border-color:var(--orange)}
+.grid{display:grid;gap:12px}.link-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:17px;display:flex;align-items:center;gap:14px}.link-info{min-width:0;flex:1}.link-name{font-weight:800;margin-bottom:5px}.link-url{direction:ltr;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#91a1bb;font-size:12px}
+.btn{display:inline-flex;justify-content:center;align-items:center;gap:8px;border:0;border-radius:13px;padding:12px 16px;background:var(--orange);color:#111827;font-weight:850;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:disabled{opacity:.55;cursor:wait}.btn-small{padding:10px 14px;font-size:13px}
+.panel{margin-top:26px}.field{margin:15px 0}.field label{display:block;font-size:13px;font-weight:800;margin-bottom:8px;color:#d8e0ed}.hint{font-size:11px;color:#95a4bb;line-height:1.8;margin-top:7px}
+.message{display:none;padding:12px 14px;border-radius:12px;margin-top:13px;font-size:13px;line-height:1.7}.message.ok{display:block;background:#073a2d;color:#a7f3d0}.message.err{display:block;background:#451b2b;color:#fecdd3}
+.empty{text-align:center;padding:28px;background:var(--card);border:1px dashed #40506b;border-radius:18px;color:var(--muted)}
+footer{text-align:center;color:#7f8ca3;font-size:11px;line-height:1.9;margin:24px 10px}
+@media(max-width:520px){.link-card{align-items:flex-start;flex-direction:column}.link-card .btn{width:100%}.toolbar{flex-direction:column}}
+</style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+<body>
+<main>
+<section class="hero">
+ <span class="pill">دليل مجتمعي لروابط Temu</span>
+ <h1>اكتشف العروض وشارك رابطك</h1>
+ <p>تصفّح روابط الإحالة التي أرسلها المشاركون، وافتح فقط العروض التي تهمك. يمكنك إرسال رابطك ليُراجع قبل نشره في الدليل.</p>
+ <div class="notice">هذا الدليل لا يطلب منك فتح عدد محدد من الروابط، ولا يضمن احتساب أي إحالة أو مكافأة. استخدم الروابط بمحض اختيارك، وتأكد من شروط العرض داخل Temu.</div>
+</section>
 
-  <main class="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-8 space-y-6">
-    <!-- الترويسة وعداد المشاركين -->
-    <header class="text-center space-y-2">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-400 text-xs font-semibold">
-        <span>تبادل إحالات Temu</span>
-        <span>•</span>
-        <span id="totalParticipants">نظام نشط</span>
-      </div>
-      <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-        ادعم 3 روابط وأضف رابطك
-      </h1>
-      <p class="text-sm text-slate-400 leading-relaxed">
-        افتح الروابط المطلوبة لدعم المشاركين، وبعدها سيفتح لك مربع إضافة رابطك الخاص ليظهر للقادمين.
-      </p>
-    </header>
+<h2 class="section-title">روابط المشاركين المنشورة</h2>
+<div class="toolbar"><input id="search" type="search" placeholder="ابحث باسم المشارك…" aria-label="بحث"><button id="refresh" class="btn btn-small" type="button">تحديث القائمة</button></div>
+<div id="links" class="grid"><div class="empty">جارٍ تحميل الروابط…</div></div>
 
-    <!-- شريط التقدم -->
-    <section id="progressSection" class="space-y-2">
-      <div class="flex items-center justify-between text-xs font-semibold text-slate-300">
-        <span id="stepLabel">الخطوة 1 من 3</span>
-        <span id="progressPercent" class="text-orange-400">0%</span>
-      </div>
-      <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-        <div id="progressBar" class="h-full bg-gradient-to-l from-orange-500 to-amber-400 transition-all duration-300 w-0"></div>
-      </div>
-    </section>
+<section class="panel">
+ <h2 style="margin:0 0 8px">أرسل رابطك للمراجعة</h2>
+ <p>بعد الإرسال لن يظهر الرابط مباشرة؛ تتم مراجعته أولاً ثم نشر الروابط المقبولة.</p>
+ <form id="form">
+  <div class="field"><label for="name">الاسم أو اللقب (اختياري)</label><input id="name" maxlength="40" placeholder="مثال: مشارك"></div>
+  <div class="field"><label for="url">رابط Temu الرسمي أو رابط إحالتك *</label><input id="url" type="url" required dir="ltr" placeholder="https://temu.com/..."><div class="hint">النطاقات المقبولة: temu.com أو temu.to. لا ترسل كلمات مرور أو رموز تحقق أو بيانات شخصية.</div></div>
+  <button id="send" class="btn" type="submit" style="width:100%">إرسال للمراجعة</button>
+  <div id="message" class="message" role="status" aria-live="polite"></div>
+ </form>
+</section>
+<footer>هذا موقع مجتمعي مستقل وليس تابعاً لشركة Temu. الروابط يرسلها المستخدمون. لا تدخل بيانات تسجيل الدخول في هذا الموقع.</footer>
+</main>
+<script>
+(() => {
+ 'use strict';
+ // ضع بيانات مشروع Supabase الخاص بك هنا. المفتاح publishable/anon فقط، وليس service_role.
+ const SUPABASE_URL = 'PASTE_YOUR_SUPABASE_PROJECT_URL';
+ const SUPABASE_ANON_KEY = 'PASTE_YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY';
+ const $ = id => document.getElementById(id);
+ let client = null, allLinks = [];
 
-    <!-- المرحلة 1: دعم الروابط -->
-    <section id="referralStage" class="space-y-4">
-      <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-5 space-y-4">
-        <div class="flex items-center justify-between gap-2">
-          <span id="currentSlotBadge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-orange-500/15 text-orange-300">
-            الرابط #1 من 3
-          </span>
-          <span id="currentOwnerLabel" class="text-xs text-slate-400 truncate">
-            الرابط المثبّت
-          </span>
-        </div>
-
-        <p class="text-sm text-slate-300 leading-relaxed">
-          اضغط على الزر بالأسفل لفتح الرابط، ثم ارجع إلى هذه الصفحة لإكمال التحقق والانتقال للتالي.
-        </p>
-
-        <div class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-400 font-mono truncate" dir="ltr" id="previewUrl">
-          https://temu.com/u/DtsYA8aVSqP6UO
-        </div>
-
-        <a
-          id="openLinkBtn"
-          href="https://temu.com/u/DtsYA8aVSqP6UO"
-          target="_blank"
-          rel="noopener noreferrer"
-          onclick="handleOpenCurrentLink()"
-          class="block text-center w-full py-3.5 px-5 rounded-2xl bg-orange-500 hover:bg-orange-400 active:scale-[0.99] text-slate-950 font-extrabold text-base transition cursor-pointer shadow-lg shadow-orange-500/20"
-        >
-          فتح الرابط #1 والبدء بالتحقق 🔗
-        </a>
-
-        <button
-          id="confirmStepBtn"
-          type="button"
-          onclick="advanceStep()"
-          class="hidden w-full py-3 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-sm transition cursor-pointer"
-        >
-          تأكيد الفتح والانتقال للتالي ✅
-        </button>
-
-        <div id="statusBox" class="hidden rounded-xl p-3 text-xs font-medium leading-relaxed"></div>
-      </div>
-    </section>
-
-    <!-- المرحلة 2: نموذج إضافة رابط Temu -->
-    <section id="submitStage" class="hidden space-y-4">
-      <div class="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 rounded-2xl p-4 text-sm font-medium">
-        تم إكمال خطوات الدعم بنجاح. أضف رابط Temu الخاص بك الآن ليظهر للزوار.
-      </div>
-
-      <form id="linkForm" onsubmit="handleSubmitLink(event)" class="space-y-3.5">
-        <div>
-          <label for="displayName" class="block text-xs font-semibold text-slate-300 mb-1.5">
-            الاسم أو اللقب (اختياري)
-          </label>
-          <input
-            id="displayName"
-            type="text"
-            maxlength="40"
-            placeholder="مثال: مشارك"
-            class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-orange-500 focus:outline-none px-4 py-3 text-sm text-white placeholder:text-slate-600"
-          />
-        </div>
-
-        <div>
-          <label for="temuUrlInput" class="block text-xs font-semibold text-slate-300 mb-1.5">
-            رابط Temu فقط <span class="text-rose-400">*</span>
-          </label>
-          <input
-            id="temuUrlInput"
-            type="text"
-            required
-            dir="ltr"
-            placeholder="https://temu.com/..."
-            class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-orange-500 focus:outline-none px-4 py-3 text-sm text-white placeholder:text-slate-600 text-left"
-          />
-          <p class="text-[11px] text-slate-400 mt-1.5">
-            يُقبل فقط رابط مباشر من Temu (مثل temu.com أو temu.to) بدون نصوص إضافية.
-          </p>
-        </div>
-
-        <button
-          id="submitBtn"
-          type="submit"
-          class="w-full py-3.5 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-base transition cursor-pointer"
-        >
-          نشر رابطي في القائمة 🚀
-        </button>
-      </form>
-
-      <div id="formError" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 p-3 text-xs font-medium"></div>
-    </section>
-
-    <!-- المرحلة 3: تم النشر بنجاح -->
-    <section id="doneStage" class="hidden space-y-4 text-center">
-      <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-5 space-y-2">
-        <div class="text-2xl">🎉</div>
-        <h2 class="text-lg font-extrabold text-emerald-300">تمت إضافة رابطك بنجاح!</h2>
-        <p class="text-xs text-slate-300 leading-relaxed">
-          رابطك الآن ضمن قائمة التوزيع وسيظهر للزوار القادمين. كلما شاركت رابط هذا الموقع زادت فرص وصول الناس لرابطك.
-        </p>
-      </div>
-
-      <div class="flex flex-col sm:flex-row gap-2.5">
-        <button
-          id="copySiteBtn"
-          type="button"
-          onclick="copySiteLink()"
-          class="flex-1 py-3 px-4 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-sm transition cursor-pointer"
-        >
-          نسخ رابط الموقع 📋
-        </button>
-      </div>
-      <p id="copyFeedback" class="text-xs text-emerald-400 hidden">تم نسخ رابط الموقع إلى الحافظة!</p>
-    </section>
-
-    <!-- تنبيه عام -->
-    <footer class="pt-3 border-t border-slate-800/80 text-[11px] text-slate-500 leading-relaxed text-center">
-      الروابط المعروضة يضيفها المشاركون؛ يرجى التحقق دائماً داخل تطبيق أو موقع Temu الرسمي وعدم مشاركة أي بيانات حساسة.
-    </footer>
-  </main>
-
-  <script>
-    const SUPABASE_URL = 'https://tkthglkcffphimuptmcs.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_HkcPYEmmCgRrqQQ37hak1g_1E3XE8zf';
-    const FIXED_FIRST_URL = 'https://temu.com/u/DtsYA8aVSqP6UO';
-    const REQUIRED_CLICKS_COUNT = 3;
-    const DEVICE_SUBMITTED_KEY = 'temu_rotator_submitted_v1';
-    const PROGRESS_KEY = 'temu_rotator_progress_final_v1';
-
-    let db = null;
-    try {
-      if (window.supabase && typeof window.supabase.createClient === 'function') {
-        db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-      }
-    } catch {}
-
-    let queue = [
-      { id: null, name: 'المشرف', url: FIXED_FIRST_URL, clicks: 0, isFixed: true }
-    ];
-    let currentIndex = 0;
-    let pendingAdvance = false;
-    let clickRecorded = false;
-    let busy = false;
-
-    function readState() {
-      try {
-        const raw = sessionStorage.getItem(PROGRESS_KEY) || localStorage.getItem(PROGRESS_KEY);
-        return raw ? JSON.parse(raw) : {};
-      } catch {
-        return {};
-      }
-    }
-
-    function writeState(data) {
-      try {
-        const str = JSON.stringify(data);
-        sessionStorage.setItem(PROGRESS_KEY, str);
-        localStorage.setItem(PROGRESS_KEY, str);
-      } catch {}
-    }
-
-    function clearState() {
-      try {
-        sessionStorage.removeItem(PROGRESS_KEY);
-        localStorage.removeItem(PROGRESS_KEY);
-      } catch {}
-    }
-
-    function normalizeUrl(raw) {
-      if (!raw || typeof raw !== 'string') return null;
-      try {
-        const u = new URL(raw.trim());
-        return (u.protocol === 'https:' || u.protocol === 'http:') ? u.toString() : null;
-      } catch {
-        return null;
-      }
-    }
-
-    function isValidTemuUrl(raw) {
-      const norm = normalizeUrl(raw);
-      if (!norm) return false;
-      try {
-        const host = new URL(norm).hostname.toLowerCase();
-        return host === 'temu.com' || host.endsWith('.temu.com') || host === 'temu.to' || host.endsWith('.temu.to');
-      } catch {
-        return false;
-      }
-    }
-
-    function setStatus(msg, type = 'info') {
-      const box = document.getElementById('statusBox');
-      if (!box) return;
-      box.className = 'rounded-xl p-3 text-xs font-medium leading-relaxed border';
-      if (type === 'success') {
-        box.classList.add('bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300');
-      } else if (type === 'warn') {
-        box.classList.add('bg-amber-500/10', 'border-amber-500/30', 'text-amber-300');
-      } else {
-        box.classList.add('bg-sky-500/10', 'border-sky-500/30', 'text-sky-300');
-      }
-      box.textContent = msg;
-    }
-
-    function clearStatus() {
-      const box = document.getElementById('statusBox');
-      if (!box) return;
-      box.className = 'hidden rounded-xl p-3 text-xs font-medium leading-relaxed';
-      box.textContent = '';
-    }
-
-    function updateProgressUI() {
-      const total = Math.max(queue.length, 1);
-      const stepNum = Math.min(currentIndex + 1, total);
-      const pct = Math.round((Math.min(currentIndex, total) / total) * 100);
-      document.getElementById('stepLabel').textContent = `الخطوة ${stepNum} من ${total}`;
-      document.getElementById('progressPercent').textContent = `${pct}%`;
-      document.getElementById('progressBar').style.width = `${pct}%`;
-    }
-
-    function showSubmitStage() {
-      document.getElementById('progressSection').classList.add('hidden');
-      document.getElementById('referralStage').classList.add('hidden');
-      document.getElementById('doneStage').
+ function validTemuUrl(raw) {
+   try {
+     const u = new URL(raw.trim()), host = u.hostname.toLowerCase();
+     return ['https:','http:'].includes(u.protocol) &&
+       (host === 'temu.com' || host.endsWith('.temu.com') || host === 'temu.to' || host.endsWith('.temu.to'));
+   } catch { return false; }
+ }
+ function showMessage(text, ok) {
+   const el=$('message'); el.textContent=text; el.className='message '+(ok?'ok':'err');
+ }
+ function render() {
+   const q=$('search').value.trim().toLocaleLowerCase('ar');
+   const rows=allLinks.filter(x=>(x.display_name||'مشارك').toLocaleLowerCase('ar').includes(q));
+   const root=$('links'); root.replaceChildren();
+   if (!rows.length) { const e=document.createElement('div');e.className='empty';e.textContent='لا توجد روابط منشورة مطابقة حالياً.';root.append(e);return; }
+   rows.forEach(row=>{
+     const card=document.createElement('article');card.className='link-card';
+     const info=document.createElement('div');info.className='link-info';
+     const name=document.createElement('div');name.className='link-name';name.textContent=row.display_name||'مشارك';
+     const url=document.createElement('div');url.className='link-url';url.dir='ltr';url.textContent=row.url;
+     info.append(name,url);
+     const a=document.createElement('a');a.className='btn btn-small';a.href=row.url;a.target='_blank';a.rel='noopener noreferrer nofollow';a.textContent='فتح الرابط ↗';
+     card.append(info,a);root.append(card);
+   });
+ }
+ async function load() {
+   if (!client) { $('links').innerHTML='<div class="empty">أكمل إعداد بيانات Supabase داخل ملف index.html ثم أعد النشر.</div>';return; }
+   $('links').innerHTML='<div class="empty">جارٍ تحميل الروابط…</div>';
+   const {data,error}=await client.from('temu_links').select('id,display_name,url,created_at').eq('status','approved').order('created_at',{ascending:false}).limit(200);
+   if(error){$('links').innerHTML='<div class="empty">تعذر تحميل القائمة. تحقق من إعداد قاعدة البيانات وسياسات الوصول.</div>';console.error(error);return;}
+   allLinks=(data||[]).filter(x=>validTemuUrl(x.url));render();
+ }
+ $('search').addEventListener('input',render);
+ $('refresh').addEventListener('click',load);
+ $('form').addEventListener('submit',async e=>{
+   e.preventDefault();
+   if(!client){showMessage('أكمل إعداد Supabase أولاً.',false);return;}
+   const url=$('url').value.trim(), display_name=$('name').value.trim()||'مشارك';
+   if(!validTemuUrl(url)){showMessage('الرابط غير صالح. أدخل رابطاً من temu.com أو temu.to.',false);return;}
+   $('send').disabled=true;$('send').textContent='جارٍ الإرسال…';
+   try {
+     const {error}=await client.from('temu_links').insert({display_name,name:display_name,url,status:'pending',active:false});
+     if(error) throw error;
+     $('form').reset();showMessage('وصل رابطك بنجاح وهو الآن بانتظار مراجعة المشرف. لن يظهر قبل الموافقة.',true);
+   } catch(err) {
+     showMessage(err.code==='23505'?'هذا الرابط موجود مسبقاً في قاعدة البيانات.':'تعذر إرسال الرابط. قد يكون مكرراً أو توجد مشكلة في إعداد قاعدة البيانات.',false);
+     console.error(err);
+   } finally {$('send').disabled=false;$('send').textContent='إرسال للمراجعة';}
+ });
+ if (SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('PASTE_') && !SUPABASE_ANON_KEY.includes('PASTE_') && window.supabase?.createClient) {
+   client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+ }
+ load();
+})();
+</script>
+</body>
+</html>
