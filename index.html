@@ -20,7 +20,7 @@
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-400 text-xs font-semibold">
         <span>تبادل إحالات Temu</span>
         <span>•</span>
-        <span id="totalParticipants">جاري تحميل العدد...</span>
+        <span id="totalParticipants">نظام نشط</span>
       </div>
       <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
         ادعم 3 روابط وأضف رابطك
@@ -46,9 +46,11 @@
       <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-5 space-y-4">
         <div class="flex items-center justify-between gap-2">
           <span id="currentSlotBadge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-orange-500/15 text-orange-300">
-            الرابط #1
+            الرابط #1 من 3
           </span>
-          <span id="currentOwnerLabel" class="text-xs text-slate-400 truncate"></span>
+          <span id="currentOwnerLabel" class="text-xs text-slate-400 truncate">
+            الرابط المثبّت
+          </span>
         </div>
 
         <p class="text-sm text-slate-300 leading-relaxed">
@@ -56,18 +58,18 @@
         </p>
 
         <div class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-400 font-mono truncate" dir="ltr" id="previewUrl">
-          ...
+          https://temu.com/u/DtsYA8aVSqP6UO
         </div>
 
         <a
           id="openLinkBtn"
-          href="#"
+          href="https://temu.com/u/DtsYA8aVSqP6UO"
           target="_blank"
           rel="noopener noreferrer"
-          onclick="handleOpenCurrentLink(event)"
+          onclick="handleOpenCurrentLink()"
           class="block text-center w-full py-3.5 px-5 rounded-2xl bg-orange-500 hover:bg-orange-400 active:scale-[0.99] text-slate-950 font-extrabold text-base transition cursor-pointer shadow-lg shadow-orange-500/20"
         >
-          فتح الرابط والبدء بالتحقق 🔗
+          فتح الرابط #1 والبدء بالتحقق 🔗
         </a>
 
         <button
@@ -167,39 +169,61 @@
     const FIXED_FIRST_URL = 'https://temu.com/u/DtsYA8aVSqP6UO';
     const REQUIRED_CLICKS_COUNT = 3;
     const DEVICE_SUBMITTED_KEY = 'temu_rotator_submitted_v1';
-    const SESSION_STATE_KEY = 'temu_rotator_session_v2';
+    const SESSION_STATE_KEY = 'temu_rotator_session_v3';
 
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let db = null;
+    try {
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
+        db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      }
+    } catch (e) {
+      console.error('Supabase init error:', e);
+    }
 
-    let queue = [];
+    let queue = [
+      {
+        id: null,
+        name: 'المشرف',
+        url: FIXED_FIRST_URL,
+        clicks: 0,
+        isFixed: true
+      }
+    ];
     let currentIndex = 0;
     let awaitingReturn = false;
     let openedAt = 0;
     let leftPageAt = 0;
     let clickIncrementedForCurrent = false;
+    let isAdvancingStep = false;
     let fallbackTimer = null;
-
-    function saveSessionState(extra = {}) {
-      try {
-        const current = getSessionState();
-        const next = {
-          queue,
-          currentIndex,
-          pendingStepIndex: null,
-          pendingOpenedAt: 0,
-          ...current,
-          ...extra
-        };
-        sessionStorage.setItem(SESSION_STATE_KEY, JSON.stringify(next));
-      } catch {}
-    }
 
     function getSessionState() {
       try {
         const raw = sessionStorage.getItem(SESSION_STATE_KEY);
-        return raw ? JSON.parse(raw) : {};
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
       } catch {
         return {};
+      }
+    }
+
+    function saveSessionState(extra = {}) {
+      try {
+        const current = getSessionState();
+        const safeQueue = Array.isArray(queue) && queue.length > 0 ? queue : (Array.isArray(current.queue) ? current.queue : []);
+        const safeIndex = typeof currentIndex === 'number' && !Number.isNaN(currentIndex) ? currentIndex : 0;
+
+        const next = {
+          queue: safeQueue,
+          currentIndex: safeIndex,
+          pendingStepIndex: current.pendingStepIndex ?? null,
+          pendingOpenedAt: current.pendingOpenedAt ?? 0,
+          ...extra
+        };
+        sessionStorage.setItem(SESSION_STATE_KEY, JSON.stringify(next));
+      } catch (e) {
+        console.error('Session save error:', e);
       }
     }
 
@@ -235,6 +259,7 @@
 
     function setStatus(message, type = 'info') {
       const box = document.getElementById('statusBox');
+      if (!box) return;
       box.classList.remove(
         'hidden',
         'bg-amber-500/10', 'border-amber-500/30', 'text-amber-300',
@@ -256,6 +281,7 @@
 
     function clearStatus() {
       const box = document.getElementById('statusBox');
+      if (!box) return;
       box.classList.add('hidden');
       box.textContent = '';
     }
@@ -277,10 +303,23 @@
         clearTimeout(fallbackTimer);
         fallbackTimer = null;
       }
+
       awaitingReturn = false;
       openedAt = 0;
       leftPageAt = 0;
       clickIncrementedForCurrent = false;
+      isAdvancingStep = false;
+
+      if (!Array.isArray(queue) || queue.length === 0) {
+        queue = [{
+          id: null,
+          name: 'المشرف',
+          url: FIXED_FIRST_URL,
+          clicks: 0,
+          isFixed: true
+        }];
+        currentIndex = 0;
+      }
 
       if (currentIndex >= queue.length) {
         showSubmitStage();
@@ -315,6 +354,8 @@
 
     async function loadParticipantsCount() {
       const el = document.getElementById('totalParticipants');
+      if (!el || !db) return;
+
       try {
         const { count, error } = await db
           .from('links')
@@ -323,11 +364,9 @@
         if (!error && typeof count === 'number') {
           const totalWithFixed = count + 1;
           el.textContent = `${totalWithFixed} رابط في النظام`;
-        } else {
-          el.textContent = 'نظام نشط';
         }
       } catch {
-        el.textContent = 'نظام نشط';
+        // الإبقاء على النص الافتراضي دون تعطيل الصفحة
       }
     }
 
@@ -336,12 +375,12 @@
 
       if (Array.isArray(saved.queue) && saved.queue.length > 0) {
         queue = saved.queue;
-        currentIndex = Number(saved.currentIndex) || 0;
+        currentIndex = Number.isInteger(Number(saved.currentIndex)) ? Number(saved.currentIndex) : 0;
 
         if (
           saved.pendingStepIndex === currentIndex &&
-          saved.pendingOpenedAt &&
-          (Date.now() - saved.pendingOpenedAt) >= 1200
+          Number(saved.pendingOpenedAt) > 0 &&
+          (Date.now() - Number(saved.pendingOpenedAt)) >= 1000
         ) {
           const finishedItem = queue[currentIndex];
           await incrementClickIfNeeded(finishedItem);
@@ -374,34 +413,36 @@
 
       const seenUrls = new Set([FIXED_FIRST_URL.toLowerCase()]);
 
-      try {
-        const { data, error } = await db
-          .from('links')
-          .select('id, name, url, clicks, created_at')
-          .order('clicks', { ascending: true })
-          .order('created_at', { ascending: true })
-          .limit(20);
+      if (db) {
+        try {
+          const { data, error } = await db
+            .from('links')
+            .select('id, name, url, clicks, created_at')
+            .order('clicks', { ascending: true })
+            .order('created_at', { ascending: true })
+            .limit(20);
 
-        if (!error && Array.isArray(data)) {
-          for (const row of data) {
-            if (built.length >= REQUIRED_CLICKS_COUNT) break;
-            if (!row || !isValidTemuUrl(row.url)) continue;
-            const cleanUrl = normalizeUrl(row.url);
-            const key = cleanUrl.toLowerCase();
-            if (seenUrls.has(key)) continue;
+          if (!error && Array.isArray(data)) {
+            for (const row of data) {
+              if (built.length >= REQUIRED_CLICKS_COUNT) break;
+              if (!row || !isValidTemuUrl(row.url)) continue;
+              const cleanUrl = normalizeUrl(row.url);
+              const key = cleanUrl.toLowerCase();
+              if (seenUrls.has(key)) continue;
 
-            seenUrls.add(key);
-            built.push({
-              id: row.id,
-              name: row.name || 'مشارك',
-              url: cleanUrl,
-              clicks: Number(row.clicks) || 0,
-              isFixed: false
-            });
+              seenUrls.add(key);
+              built.push({
+                id: row.id,
+                name: row.name || 'مشارك',
+                url: cleanUrl,
+                clicks: Number(row.clicks) || 0,
+                isFixed: false
+              });
+            }
           }
+        } catch (err) {
+          console.error('Error loading links:', err);
         }
-      } catch (err) {
-        console.error('Error loading links:', err);
       }
 
       queue = built;
@@ -416,7 +457,7 @@
     }
 
     async function incrementClickIfNeeded(item) {
-      if (!item || item.isFixed || item.id === null || item.id === undefined || clickIncrementedForCurrent) {
+      if (!db || !item || item.isFixed || item.id === null || item.id === undefined || clickIncrementedForCurrent) {
         return;
       }
       clickIncrementedForCurrent = true;
@@ -446,20 +487,28 @@
         pendingOpenedAt: openedAt
       });
 
-      setStatus('تم فتح الرابط. انتظر قليلاً ثم ارجع إلى هذه الصفحة لإتمام التحقق.', 'info');
+      setStatus('تم فتح الرابط. عند رجوعك لهذه الصفحة سيتم نقلك تلقائياً، أو اضغط الزر الأخضر للانتقال فوراً.', 'info');
       document.getElementById('manualConfirmBtn').classList.remove('hidden');
 
       if (fallbackTimer) clearTimeout(fallbackTimer);
       fallbackTimer = setTimeout(() => {
-        if (awaitingReturn && !document.hidden) {
+        if (awaitingReturn && !document.hidden && !isAdvancingStep) {
           completeCurrentStep();
         }
-      }, 6000);
+      }, 6500);
     }
 
     async function completeCurrentStep() {
-      if (!awaitingReturn && getSessionState().pendingStepIndex !== currentIndex) return;
+      const saved = getSessionState();
+      const hasPendingForCurrent = saved.pendingStepIndex === currentIndex && Number(saved.pendingOpenedAt) > 0;
+
+      if ((!awaitingReturn && !hasPendingForCurrent) || isAdvancingStep) {
+        return;
+      }
+
+      isAdvancingStep = true;
       awaitingReturn = false;
+
       if (fallbackTimer) {
         clearTimeout(fallbackTimer);
         fallbackTimer = null;
@@ -480,19 +529,20 @@
         setStatus('تم التحقق من الرابط السابق! جاري تجهيز الرابط التالي...', 'success');
         setTimeout(() => {
           renderCurrentItem();
-        }, 450);
+        }, 350);
       } else {
         document.getElementById('progressBar').style.width = '100%';
         document.getElementById('progressPercent').textContent = '100%';
         setStatus('اكتملت جميع الروابط المطلوبة! جاري فتح نموذج إضافة رابطك...', 'success');
         setTimeout(() => {
+          isAdvancingStep = false;
           showSubmitStage();
-        }, 550);
+        }, 450);
       }
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (!awaitingReturn) return;
+      if (!awaitingReturn || isAdvancingStep) return;
 
       if (document.hidden) {
         if (!leftPageAt) {
@@ -500,10 +550,10 @@
         }
       } else {
         const elapsedMs = leftPageAt ? (Date.now() - leftPageAt) : (Date.now() - openedAt);
-        if (elapsedMs >= 1200) {
+        if (elapsedMs >= 1000) {
           completeCurrentStep();
         } else {
-          setStatus('يبدو أنك رجعت بسرعة؛ افتح الرابط وانتظر ثانيتين ثم ارجع.', 'warn');
+          setStatus('يبدو أنك رجعت بسرعة؛ انتظر ثانيتين أو اضغط زر "تم فتح الرابط" للانتقال.', 'warn');
           awaitingReturn = true;
           leftPageAt = Date.now();
         }
@@ -511,70 +561,15 @@
     });
 
     window.addEventListener('focus', () => {
-      if (awaitingReturn && openedAt && (Date.now() - openedAt) >= 2000) {
+      if (!isAdvancingStep && awaitingReturn && openedAt && (Date.now() - openedAt) >= 1800) {
         completeCurrentStep();
       }
     });
 
     window.addEventListener('pageshow', () => {
+      if (isAdvancingStep) return;
       const saved = getSessionState();
       if (
         saved.pendingStepIndex === currentIndex &&
-        saved.pendingOpenedAt &&
-        (Date.now() - saved.pendingOpenedAt) >= 1200
-      ) {
-        completeCurrentStep();
-      }
-    });
-
-    function showFormError(msg) {
-      const errBox = document.getElementById('formError');
-      errBox.textContent = msg;
-      errBox.classList.remove('hidden');
-    }
-
-    function hideFormError() {
-      const errBox = document.getElementById('formError');
-      errBox.textContent = '';
-      errBox.classList.add('hidden');
-    }
-
-    async function handleSubmitLink(event) {
-      event.preventDefault();
-      hideFormError();
-
-      if (localStorage.getItem(DEVICE_SUBMITTED_KEY) === 'true') {
-        showFormError('لقد قمت بإضافة رابط مسبقاً من هذا الجهاز.');
-        return;
-      }
-
-      const rawName = document.getElementById('displayName').value.trim();
-      const rawUrl = document.getElementById('temuUrlInput').value.trim();
-
-      if (!isValidTemuUrl(rawUrl)) {
-        showFormError('الرابط غير مقبول. يجب أن يكون رابطاً مباشراً من Temu فقط (مثل https://temu.com/...) وبدون كلام إضافي.');
-        return;
-      }
-
-      const cleanUrl = normalizeUrl(rawUrl);
-      const cleanName = rawName ? rawName.slice(0, 40) : 'مشارك';
-
-      const submitBtn = document.getElementById('submitBtn');
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'جاري التحقق والحفظ...';
-
-      try {
-        const { data: existing, error: checkError } = await db
-          .from('links')
-          .select('id')
-          .eq('url', cleanUrl)
-          .limit(1);
-
-        if (checkError) {
-          throw checkError;
-        }
-
-        if (Array.isArray(existing) && existing.length > 0) {
-          showFormError('هذا الرابط مسجل مسبقاً في القائمة.');
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'نشر رابطي في
+        Number(saved.pendingOpenedAt) > 0 &&
+        (Date.now()
