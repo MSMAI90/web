@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تبادل روابط Temu</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  body{font-family:Tahoma,"Segoe UI","Noto Sans Arabic",Arial,sans-serif}
+  .hidden{display:none!important}
+  a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #fb923c;outline-offset:2px}
+</style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+<main class="max-w-xl mx-auto px-4 py-6 sm:py-10">
+
+  <header class="flex items-center justify-between gap-3 mb-6">
+    <h1 class="text-xl sm:text-2xl font-bold">تبادل روابط Temu</h1>
+    <span id="totalBadge" class="text-xs sm:text-sm bg-slate-800 border border-slate-700 rounded-full px-3 py-1">جارٍ التحميل…</span>
+  </header>
+
+  <div id="msg" role="status" class="hidden mb-4 rounded-xl px-4 py-3 text-sm"></div>
+
+  <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6">
+
+    <!-- التقدم -->
+    <div id="progressBox" class="mb-6">
+      <div class="flex justify-between text-sm mb-2">
+        <span id="stepLabel" class="font-semibold">الخطوة 1 من 3</span>
+        <span id="pctLabel" class="text-slate-400">0%</span>
+      </div>
+      <div class="h-3 bg-slate-800 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="bar">
+        <div id="barFill" class="h-full bg-orange-500 transition-all duration-500" style="width:0%"></div>
+      </div>
+    </div>
+
+    <!-- الخطوات -->
+    <div id="stepView" class="hidden">
+      <h2 id="stepTitle" class="text-lg font-bold mb-2"></h2>
+      <p id="stepHint" class="text-slate-300 text-sm leading-7 mb-5"></p>
+      <a id="openBtn" href="#" target="_blank" rel="noopener noreferrer"
+         class="block w-full text-center bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold rounded-xl py-3 transition-colors">فتح الرابط</a>
+      <div id="confirmBox" class="hidden mt-4 rounded-xl border border-emerald-700 bg-emerald-950/40 p-4">
+        <p class="text-sm text-emerald-200 leading-7 mb-3">بعد فتح الرابط، ارجع إلى هذه الصفحة. إذا لم تنتقل تلقائياً اضغط الزر أدناه.</p>
+        <button id="confirmBtn" type="button" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl py-3 transition-colors">لقد فتحت الرابط، التالي</button>
+      </div>
+    </div>
+
+    <!-- نموذج الإرسال -->
+    <div id="formView" class="hidden">
+      <h2 class="text-lg font-bold mb-2">أضف رابطك</h2>
+      <p class="text-slate-300 text-sm leading-7 mb-5">أنهيت الروابط الثلاثة. انشر رابط Temu الخاص بك ليظهر للزوار القادمين.</p>
+      <label for="nameInput" class="block text-sm mb-1">الاسم المستعار (اختياري)</label>
+      <input id="nameInput" type="text" maxlength="40" autocomplete="off" placeholder="مثال: أحمد"
+             class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 mb-4 placeholder-slate-600">
+      <label for="urlInput" class="block text-sm mb-1">رابط Temu الخاص بك</label>
+      <input id="urlInput" type="url" dir="ltr" autocomplete="off" inputmode="url" placeholder="https://temu.com/u/..."
+             class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 mb-2 placeholder-slate-600 text-left">
+      <p class="text-xs text-slate-400 mb-5">الصق الرابط وحده دون أي نص إضافي. المسموح: temu.com أو temu.to.</p>
+      <button id="submitBtn" type="button" class="w-full bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-slate-950 font-bold rounded-xl py-3 transition-colors">نشر الرابط</button>
+    </div>
+
+    <!-- الإتمام -->
+    <div id="doneView" class="hidden text-center">
+      <div class="text-5xl mb-3" aria-hidden="true">✅</div>
+      <h2 id="doneTitle" class="text-lg font-bold mb-2">تم نشر رابطك بنجاح</h2>
+      <p id="doneText" class="text-slate-300 text-sm leading-7 mb-5">سيظهر رابطك للزوار الجدد. شارك الموقع مع أصدقائك ليحصل الجميع على نصيبه.</p>
+      <button id="copyBtn" type="button" class="w-full bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold rounded-xl py-3 transition-colors">نسخ رابط الموقع</button>
+    </div>
+  </section>
+
+  <p class="mt-6 text-xs text-slate-500 leading-6 text-center">
+    تنبيه: جميع الروابط في هذا الموقع يرسلها مستخدمون آخرون، ولسنا مسؤولين عن محتواها. افتح الروابط بحذر ولا تدخل بياناتك الحساسة في أي موقع لا تثق به. الموقع غير تابع لشركة Temu.
+  </p>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var SUPABASE_URL = 'https://hzxxnltrqxaxekdivosd.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_Y_TogKUafl5v8WmDHIHiCQ_kAiWs_Az';
+  var FIXED_URL = 'https://temu.com/u/DtsYA8aVSqP6UO';
+  var FLOW_KEY = 'temu_flow_v2';
+  var DONE_KEY = 'temu_submitted_v2';
+  var RETURN_DELAY = 2500;
+
+  var db = null;
+  try { db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (e) {}
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { v: 2, queue: null, step: 0, pending: false, t: 0, counted: {}, ts: 0 };
+  var busy = false;
+
+  /* ---------- التخزين ---------- */
+  function readStore(store) {
+    try { var s = JSON.parse(store.getItem(FLOW_KEY)); return s && s.v === 2 ? s : null; } catch (e) { return null; }
+  }
+  function load() {
+    var a = readStore(window.sessionStorage), b = readStore(window.localStorage);
+    var best = a && b ? (a.ts >= b.ts ? a : b) : (a || b);
+    if (best) state = best;
+  }
+  function save() {
+    state.ts = Date.now();
+    var j = JSON.stringify(state);
+    try { sessionStorage.setItem(FLOW_KEY, j); } catch (e) {}
+    try { localStorage.setItem(FLOW_KEY, j); } catch (e) {}
+  }
+  function hasSubmitted() { try { return !!localStorage.getItem(DONE_KEY); } catch (e) { return false; } }
+
+  /* ---------- الرسائل ---------- */
+  function setMsg(text, type) {
+    var m = $('msg');
+    if (!text) { m.classList.add('hidden'); return; }
+    m.textContent = text;
+    m.className = 'mb-4 rounded-xl px-4 py-3 text-sm border ' + (type === 'ok'
+      ? 'bg-emerald-950/50 border-emerald-700 text-emerald-200'
+      : type === 'info' ? 'bg-slate-800 border-slate-600 text-slate-200'
+      : 'bg-red-950/50 border-red-700 text-red-200');
+  }
+
+  /* ---------- Supabase ---------- */
+  function normUrl(u) { return String(u || '').trim().replace(/\/+$/, '').toLowerCase(); }
+
+  async function loadCount() {
+    if (!db) { $('totalBadge').textContent = 'غير متصل'; return; }
+    try {
+      var r = await db.from('links').select('id', { count: 'exact', head: true });
+      if (r.error) throw r.error;
+      $('totalBadge').textContent = 'إجمالي الروابط: ' + ((r.count || 0) + 1);
+    } catch (e) { $('totalBadge').textContent = 'إجمالي الروابط: —'; }
+  }
+
+  async function buildQueue() {
+    var queue = [{ id: null, url: FIXED_URL, fixed: true }];
+    var r = await db.from('links').select('id,url,clicks,created_at')
+      .order('clicks', { ascending: true }).order('created_at', { ascending: true }).limit(100);
+    if (r.error) throw r.error;
+    var seen = {}; seen[normUrl(FIXED_URL)] = 1;
+    (r.data || []).forEach(function (row) {
+      var k = normUrl(row.url);
+      if (queue.length >= 3 || seen[k] || !/^https?:\/\//i.test(row.url)) return;
+      seen[k] = 1;
+      queue.push({ id: row.id, url: row.url, fixed: false });
+    });
+    return queue;
+  }
+
+  async function bumpClicks(id) {
+    try {
+      var r = await db.rpc('increment_clicks', { link_id: id });
+      if (!r.error) return;
+      var g = await db.from('links').select('clicks').eq('id', id).single();
+      if (g.error) return;
+      await db.from('links').update({ clicks: (g.data.clicks || 0) + 1 }).eq('id', id);
+    } catch (e) {}
+  }
+
+  /* ---------- العرض ---------- */
+  function show(view) {
+    ['stepView', 'formView', 'doneView'].forEach(function (v) { $(v).classList.toggle('hidden', v !== view); });
+    $('progressBox').classList.toggle('hidden', view === 'doneView');
+  }
+  function progress(step, total) {
+    var cur = Math.min(step + 1, total);
+    var pct = Math.round((step / total) * 100);
+    $('stepLabel').textContent = step >= total ? 'اكتملت الخطوات (' + total + ' من ' + total + ')' : 'الخطوة ' + cur + ' من ' + total;
+    $('pctLabel').textContent = pct + '%';
+    $('barFill').style.width = pct + '%';
+    $('bar').setAttribute('aria-valuenow', pct);
+  }
+  function render() {
+    if (hasSubmitted()) { show('doneView'); $('doneTitle').textContent = 'لقد نشرت رابطك من قبل'; $('doneText').textContent = 'يُسمح بنشر رابط واحد فقط لكل جهاز. شارك الموقع مع أصدقائك.'; return; }
+    if (!state.queue) return;
+    var total = state.queue.length;
+    progress(state.step, total);
+    if (state.step >= total) { show('formView'); return; }
+    var cur = state.queue[state.step];
+    show('stepView');
+    $('stepTitle').textContent = 'الرابط رقم ' + (state.step + 1);
+    $('stepHint').textContent = 'اضغط الزر لفتح الرابط في صفحة جديدة، ثم ارجع إلى هنا للانتقال إلى الخطوة التالية.';
+    $('openBtn').setAttribute('href', cur.url);
+    $('openBtn').textContent = state.pending ? 'فتح الرابط مرة أخرى' : 'فتح الرابط';
+    $('confirmBox').classList.toggle('hidden', !state.pending);
+  }
+
+  /* ---------- التقدم ---------- */
+  function advance() {
+    if (busy || !state.pending || !state.queue) return;
+    var cur = state.queue[state.step];
+    if (!cur) return;
+    busy = true;
+    var toCount = null;
+    if (!cur.fixed && cur.id != null && !state.counted[cur.id]) { state.counted[cur.id] = 1; toCount = cur.id; }
+    state.step += 1;
+    state.pending = false;
+    save();
+    render();
+    busy = false;
+    if (toCount != null && db) bumpClicks(toCount);
+  }
+  function onReturn() {
+    if (state.pending && Date.now() - state.t > RETURN_DELAY) advance();
+  }
+
+  /* ---------- التحقق من الرابط ---------- */
+  function validTemu(raw) {
+    if (!raw || /\s/.test(raw)) return false;
+    if (!/^https?:\/\//i.test(raw)) return false;
+    var u; try { u = new URL(raw); } catch (e) { return false; }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    if (u.username || u.password) return false;
+    var h = u.hostname.toLowerCase();
+    return h === 'temu.com' || h.endsWith('.temu.com') || h === 'temu.to' || h.endsWith('.temu.to');
+  }
+
+  async function submit() {
+    setMsg('');
+    if (hasSubmitted()) { setMsg('لقد نشرت رابطاً من هذا الجهاز من قبل.', 'err'); render(); return; }
+    if (!state.queue || state.step < state.queue.length) { setMsg('أكمل فتح الروابط أولاً.', 'err'); return; }
+    var url = $('urlInput').value.trim();
+    var name = $('nameInput').value.trim().slice(0, 40) || 'مستخدم مجهول';
+    if (!url) { setMsg('أدخل رابط Temu الخاص بك.', 'err'); return; }
+    if (!validTemu(url)) { setMsg('الرابط غير صالح. يجب أن يبدأ بـ http أو https وأن يتبع temu.com أو temu.to، دون أي نص إضافي.', 'err'); return; }
+    if (normUrl(url) === normUrl(FIXED_URL)) { setMsg('هذا الرابط مستخدم مسبقاً. أضف رابطك الخاص.', 'err'); return; }
+    if (!db) { setMsg('تعذر الاتصال بالخادم. حدّث الصفحة وحاول مرة أخرى.', 'err'); return; }
+    var btn = $('submitBtn'); btn.disabled = true; btn.textContent = 'جارٍ النشر…';
+    try {
+      var all = await db.from('links').select('url').limit(5000);
+      if (all.error) throw all.error;
+      var k = normUrl(url);
+      if ((all.data || []).some(function (r) { return normUrl(r.url) === k; })) {
+        setMsg('هذا الرابط منشور مسبقاً في الموقع.', 'err'); return;
+      }
+      var ins = await db.from('links').insert({ name: name, url: url });
+      if (ins.error) {
+        if (ins.error.code === '23505') { setMsg('هذا الرابط منشور مسبقاً في الموقع.', 'err'); return; }
+        throw ins.error;
+      }
+      try { localStorage.setItem(DONE_KEY, String(Date.now())); localStorage.removeItem(FLOW_KEY); sessionStorage.removeItem(FLOW_KEY); } catch (e) {}
+      $('doneTitle').textContent = 'تم نشر رابطك بنجاح';
+      $('doneText').textContent = 'سيظهر رابطك للزوار الجدد. شارك الموقع مع أصدقائك ليحصل الجميع على نصيبه.';
+      show('doneView');
+      loadCount();
+    } catch (e) {
+      setMsg('حدث خطأ أثناء النشر. تأكد من تشغيل سكربت SQL في Supabase ثم حاول مجدداً.', 'err');
+    } finally { btn.disabled = false; btn.textContent = 'نشر الرابط'; }
+  }
+
+  async function copySite() {
+    var url = location.origin + location.pathname;
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(url); }
+      else { throw 0; }
+    } catch (e) {
+      var ta = document.createElement('textarea');
+      ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (x) {}
+      document.body.removeChild(ta);
+    }
+    $('copyBtn').textContent = 'تم النسخ ✓';
+    setMsg('تم نسخ رابط الموقع.', 'ok');
+    setTimeout(function () { $('copyBtn').textContent = 'نسخ رابط الموقع'; }, 2500);
+  }
+
+  /* ---------- التشغيل ---------- */
+  async function init() {
+    load();
+    $('openBtn').addEventListener('click', function () {
+      if (!state.pending) { state.pending = true; state.t = Date.now(); save(); }
+      $('confirmBox').classList.remove('hidden');
+      $('openBtn').textContent = 'فتح الرابط مرة أخرى';
+    });
+    $('confirmBtn').addEventListener('click', advance);
+    $('submitBtn').addEventListener('click', submit);
+    $('copyBtn').addEventListener('click', copySite);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') onReturn(); });
+    window.addEventListener('pageshow', onReturn);
+    window.addEventListener('focus', onReturn);
+
+    loadCount();
+    if (hasSubmitted()) { render(); return; }
+    if (!state.queue) {
+      if (!db) { setMsg('تعذر الاتصال بالخادم. حدّث الصفحة وحاول مرة أخرى.', 'err'); return; }
+      try { state.queue = await buildQueue(); state.step = 0; state.pending = false; state.counted = {}; save(); }
+      catch (e) { setMsg('تعذر تحميل الروابط. تأكد من إعداد قاعدة البيانات ثم حدّث الصفحة.', 'err'); return; }
+    }
+    render();
+    if (state.pending) setMsg('عدت إلى الصفحة؟ اضغط «لقد فتحت الرابط، التالي» لمتابعة تقدمك.', 'info');
+  }
+  init();
+})();
+</script>
+</body>
+</html>
