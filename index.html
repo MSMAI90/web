@@ -27,7 +27,7 @@
     <!-- التقدم -->
     <div id="progressBox" class="mb-6">
       <div class="flex justify-between text-sm mb-2">
-        <span id="stepLabel" class="font-semibold">الخطوة 1 من 3</span>
+        <span id="stepLabel" class="font-semibold">الخطوة 1 من 5</span>
         <span id="pctLabel" class="text-slate-400">0%</span>
       </div>
       <div class="h-3 bg-slate-800 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="bar">
@@ -37,6 +37,9 @@
 
     <!-- الخطوات -->
     <div id="stepView" class="hidden">
+      <div id="updateNote" class="hidden mb-5 rounded-xl border border-amber-600 bg-amber-950/40 px-4 py-3 text-sm leading-7 text-amber-100">
+        ✨ تم تحديث الموقع: أصبحت الخطوات <strong>5 روابط</strong> بدلاً من 3، ليستفيد منه الجميع بشكل أكبر.
+      </div>
       <h2 id="stepTitle" class="text-lg font-bold mb-2"></h2>
       <p id="stepHint" class="text-slate-300 text-sm leading-7 mb-5"></p>
       <a id="openBtn" href="#" target="_blank" rel="noopener noreferrer"
@@ -50,7 +53,7 @@
     <!-- نموذج الإرسال -->
     <div id="formView" class="hidden">
       <h2 class="text-lg font-bold mb-2">أضف رابطك</h2>
-      <p class="text-slate-300 text-sm leading-7 mb-5">أنهيت الروابط الثلاثة. انشر رابط Temu الخاص بك ليظهر للزوار القادمين.</p>
+      <p id="formHint" class="text-slate-300 text-sm leading-7 mb-5">أنهيت جميع الروابط. انشر رابط Temu الخاص بك ليظهر للزوار القادمين.</p>
       <label for="nameInput" class="block text-sm mb-1">الاسم المستعار (اختياري)</label>
       <input id="nameInput" type="text" maxlength="40" autocomplete="off" placeholder="مثال: أحمد"
              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 mb-4 placeholder-slate-600">
@@ -62,11 +65,21 @@
     </div>
 
     <!-- الإتمام -->
-    <div id="doneView" class="hidden text-center">
-      <div class="text-5xl mb-3" aria-hidden="true">✅</div>
-      <h2 id="doneTitle" class="text-lg font-bold mb-2">تم نشر رابطك بنجاح</h2>
-      <p id="doneText" class="text-slate-300 text-sm leading-7 mb-5">سيظهر رابطك للزوار الجدد. شارك الموقع مع أصدقائك ليحصل الجميع على نصيبه.</p>
-      <button id="copyBtn" type="button" class="w-full bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold rounded-xl py-3 transition-colors">نسخ رابط الموقع</button>
+    <div id="doneView" class="hidden">
+      <div class="text-center">
+        <div class="text-5xl mb-3" aria-hidden="true">✅</div>
+        <h2 id="doneTitle" class="text-lg font-bold mb-2">تم نشر رابطك بنجاح</h2>
+        <p id="doneText" class="text-slate-300 text-sm leading-7 mb-5">سيظهر رابطك للزوار الجدد. شارك الموقع مع أصدقائك ليحصل الجميع على نصيبه.</p>
+        <button id="copyBtn" type="button" class="w-full bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold rounded-xl py-3 transition-colors">نسخ رابط الموقع</button>
+      </div>
+
+      <div id="allLinks" class="hidden mt-8">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold">جميع الروابط المنشورة</h3>
+          <span id="listCount" class="text-xs text-slate-400"></span>
+        </div>
+        <ul id="linksList" class="space-y-2 max-h-96 overflow-y-auto pl-1"></ul>
+      </div>
     </div>
   </section>
 
@@ -81,22 +94,25 @@
   var SUPABASE_URL = 'https://hzxxnltrqxaxekdivosd.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_Y_TogKUafl5v8WmDHIHiCQ_kAiWs_Az';
   var FIXED_URL = 'https://temu.com/u/fG5tBMUXwBmKX';
-  var FLOW_KEY = 'temu_flow_v2';
-  var DONE_KEY = 'temu_submitted_v2';
+  var TOTAL_LINKS = 5;                 // الرابط الثابت + 4 روابط ديناميكية
+  var FLOW_KEY = 'temu_flow_v3';
+  var OLD_FLOW_KEY = 'temu_flow_v2';   // مفتاح النسخة القديمة (3 روابط)
+  var DONE_KEY = 'temu_submitted_v2';  // يبقى كما هو حتى لا يُنشر مرتين من نفس الجهاز
   var RETURN_DELAY = 2500;
 
   var db = null;
   try { db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (e) {}
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { v: 2, queue: null, step: 0, pending: false, t: 0, counted: {}, ts: 0 };
+  var state = { v: 3, queue: null, step: 0, pending: false, t: 0, counted: {}, ts: 0 };
   var busy = false;
 
   /* ---------- التخزين ---------- */
   function readStore(store) {
-    try { var s = JSON.parse(store.getItem(FLOW_KEY)); return s && s.v === 2 ? s : null; } catch (e) { return null; }
+    try { var s = JSON.parse(store.getItem(FLOW_KEY)); return s && s.v === 3 ? s : null; } catch (e) { return null; }
   }
   function load() {
+    try { localStorage.removeItem(OLD_FLOW_KEY); sessionStorage.removeItem(OLD_FLOW_KEY); } catch (e) {}
     var a = readStore(window.sessionStorage), b = readStore(window.localStorage);
     var best = a && b ? (a.ts >= b.ts ? a : b) : (a || b);
     if (best) state = best;
@@ -135,12 +151,12 @@
   async function buildQueue() {
     var queue = [{ id: null, url: FIXED_URL, fixed: true }];
     var r = await db.from('links').select('id,url,clicks,created_at')
-      .order('clicks', { ascending: true }).order('created_at', { ascending: true }).limit(100);
+      .order('clicks', { ascending: true }).order('created_at', { ascending: true }).limit(200);
     if (r.error) throw r.error;
     var seen = {}; seen[normUrl(FIXED_URL)] = 1;
     (r.data || []).forEach(function (row) {
       var k = normUrl(row.url);
-      if (queue.length >= 3 || seen[k] || !/^https?:\/\//i.test(row.url)) return;
+      if (queue.length >= TOTAL_LINKS || seen[k] || !/^https?:\/\//i.test(row.url)) return;
       seen[k] = 1;
       queue.push({ id: row.id, url: row.url, fixed: false });
     });
@@ -157,6 +173,56 @@
     } catch (e) {}
   }
 
+  /* ---------- قائمة كل الروابط (بدون أسماء) ---------- */
+  function addRow(list, index, url, clicks, fixed) {
+    var li = document.createElement('li');
+    li.className = 'flex items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2';
+
+    var num = document.createElement('span');
+    num.className = 'text-xs text-slate-500 w-6 shrink-0 text-center';
+    num.textContent = String(index);
+    li.appendChild(num);
+
+    var a = document.createElement('a');
+    a.className = 'flex-1 min-w-0 text-sm text-orange-300 hover:text-orange-200 break-all text-left';
+    a.setAttribute('dir', 'ltr');
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer nofollow';
+    a.href = url;
+    a.textContent = url;
+    li.appendChild(a);
+
+    var badge = document.createElement('span');
+    badge.className = 'text-xs shrink-0 rounded-full px-2 py-1 ' + (fixed ? 'bg-orange-500/20 text-orange-300' : 'bg-slate-800 text-slate-300');
+    badge.textContent = fixed ? 'رابط الموقع' : 'الضغطات: ' + (clicks || 0);
+    li.appendChild(badge);
+
+    list.appendChild(li);
+  }
+
+  async function loadAllLinks() {
+    var box = $('allLinks');
+    if (!db) { box.classList.add('hidden'); return; }
+    try {
+      var r = await db.from('links').select('url,clicks,created_at')
+        .order('clicks', { ascending: true }).order('created_at', { ascending: true }).limit(500);
+      if (r.error) throw r.error;
+      var list = $('linksList');
+      list.textContent = '';
+      var n = 1;
+      addRow(list, n++, FIXED_URL, 0, true);
+      var seen = {}; seen[normUrl(FIXED_URL)] = 1;
+      (r.data || []).forEach(function (row) {
+        var k = normUrl(row.url);
+        if (seen[k] || !/^https?:\/\//i.test(row.url)) return;
+        seen[k] = 1;
+        addRow(list, n++, row.url, row.clicks, false);
+      });
+      $('listCount').textContent = 'العدد: ' + (n - 1);
+      box.classList.remove('hidden');
+    } catch (e) { box.classList.add('hidden'); }
+  }
+
   /* ---------- العرض ---------- */
   function show(view) {
     ['stepView', 'formView', 'doneView'].forEach(function (v) { $(v).classList.toggle('hidden', v !== view); });
@@ -171,14 +237,25 @@
     $('bar').setAttribute('aria-valuenow', pct);
   }
   function render() {
-    if (hasSubmitted()) { show('doneView'); $('doneTitle').textContent = 'لقد نشرت رابطك من قبل'; $('doneText').textContent = 'يُسمح بنشر رابط واحد فقط لكل جهاز. شارك الموقع مع أصدقائك.'; return; }
+    if (hasSubmitted()) {
+      show('doneView');
+      $('doneTitle').textContent = 'لقد نشرت رابطك من قبل';
+      $('doneText').textContent = 'يُسمح بنشر رابط واحد فقط لكل جهاز. شارك الموقع مع أصدقائك.';
+      loadAllLinks();
+      return;
+    }
     if (!state.queue) return;
     var total = state.queue.length;
     progress(state.step, total);
-    if (state.step >= total) { show('formView'); return; }
+    if (state.step >= total) {
+      $('formHint').textContent = 'أنهيت جميع الروابط (' + total + '). انشر رابط Temu الخاص بك ليظهر للزوار القادمين.';
+      show('formView');
+      return;
+    }
     var cur = state.queue[state.step];
     show('stepView');
-    $('stepTitle').textContent = 'الرابط رقم ' + (state.step + 1);
+    $('updateNote').classList.toggle('hidden', state.step !== 0);
+    $('stepTitle').textContent = 'الرابط رقم ' + (state.step + 1) + ' من ' + total;
     $('stepHint').textContent = 'اضغط الزر لفتح الرابط في صفحة جديدة، ثم ارجع إلى هنا للانتقال إلى الخطوة التالية.';
     $('openBtn').setAttribute('href', cur.url);
     $('openBtn').textContent = state.pending ? 'فتح الرابط مرة أخرى' : 'فتح الرابط';
@@ -243,6 +320,7 @@
       $('doneText').textContent = 'سيظهر رابطك للزوار الجدد. شارك الموقع مع أصدقائك ليحصل الجميع على نصيبه.';
       show('doneView');
       loadCount();
+      loadAllLinks();
     } catch (e) {
       setMsg('حدث خطأ أثناء النشر. تأكد من تشغيل سكربت SQL في Supabase ثم حاول مجدداً.', 'err');
     } finally { btn.disabled = false; btn.textContent = 'نشر الرابط'; }
