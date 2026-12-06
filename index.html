@@ -93,10 +93,12 @@
   'use strict';
   var SUPABASE_URL = 'https://hzxxnltrqxaxekdivosd.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_Y_TogKUafl5v8WmDHIHiCQ_kAiWs_Az';
-  var FIXED_URL = 'https://temu.com/u/fG5tBMUXwBmKX';
-  var TOTAL_LINKS = 5;                 // الرابط الثابت + 4 روابط ديناميكية
-  var FLOW_KEY = 'temu_flow_v3';
-  var OLD_FLOW_KEY = 'temu_flow_v2';   // مفتاح النسخة القديمة (3 روابط)
+  var FIXED_URLS = [
+    'https://temu.com/u/fG5tBMUXwBmKX',   // الرابط الأول (ثابت)
+    'https://temu.com/u/roxh9ATwz5yAi9J'  // الرابط الثاني (ثابت)
+  ];
+  var TOTAL_LINKS = 5;                 // رابطان ثابتان + 3 روابط ديناميكية
+  var FLOW_KEY = 'temu_flow_v4';
   var DONE_KEY = 'temu_submitted_v2';  // يبقى كما هو حتى لا يُنشر مرتين من نفس الجهاز
   var RETURN_DELAY = 2500;
 
@@ -104,15 +106,15 @@
   try { db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (e) {}
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { v: 3, queue: null, step: 0, pending: false, t: 0, counted: {}, ts: 0 };
+  var state = { v: 4, queue: null, step: 0, pending: false, t: 0, counted: {}, ts: 0 };
   var busy = false;
 
   /* ---------- التخزين ---------- */
   function readStore(store) {
-    try { var s = JSON.parse(store.getItem(FLOW_KEY)); return s && s.v === 3 ? s : null; } catch (e) { return null; }
+    try { var s = JSON.parse(store.getItem(FLOW_KEY)); return s && s.v === 4 ? s : null; } catch (e) { return null; }
   }
   function load() {
-    try { localStorage.removeItem(OLD_FLOW_KEY); sessionStorage.removeItem(OLD_FLOW_KEY); } catch (e) {}
+    try { ['temu_flow_v2', 'temu_flow_v3'].forEach(function (k) { localStorage.removeItem(k); sessionStorage.removeItem(k); }); } catch (e) {}
     var a = readStore(window.sessionStorage), b = readStore(window.localStorage);
     var best = a && b ? (a.ts >= b.ts ? a : b) : (a || b);
     if (best) state = best;
@@ -138,22 +140,27 @@
 
   /* ---------- Supabase ---------- */
   function normUrl(u) { return String(u || '').trim().replace(/\/+$/, '').toLowerCase(); }
+  function isFixedUrl(u) {
+    var k = normUrl(u);
+    return FIXED_URLS.some(function (f) { return normUrl(f) === k; });
+  }
 
   async function loadCount() {
     if (!db) { $('totalBadge').textContent = 'غير متصل'; return; }
     try {
       var r = await db.from('links').select('id', { count: 'exact', head: true });
       if (r.error) throw r.error;
-      $('totalBadge').textContent = 'إجمالي الروابط: ' + ((r.count || 0) + 1);
+      $('totalBadge').textContent = 'إجمالي الروابط: ' + ((r.count || 0) + FIXED_URLS.length);
     } catch (e) { $('totalBadge').textContent = 'إجمالي الروابط: —'; }
   }
 
   async function buildQueue() {
-    var queue = [{ id: null, url: FIXED_URL, fixed: true }];
+    var queue = FIXED_URLS.map(function (u) { return { id: null, url: u, fixed: true }; });
     var r = await db.from('links').select('id,url,clicks,created_at')
       .order('clicks', { ascending: true }).order('created_at', { ascending: true }).limit(200);
     if (r.error) throw r.error;
-    var seen = {}; seen[normUrl(FIXED_URL)] = 1;
+    var seen = {};
+    FIXED_URLS.forEach(function (u) { seen[normUrl(u)] = 1; });
     (r.data || []).forEach(function (row) {
       var k = normUrl(row.url);
       if (queue.length >= TOTAL_LINKS || seen[k] || !/^https?:\/\//i.test(row.url)) return;
@@ -192,10 +199,12 @@
     a.textContent = url;
     li.appendChild(a);
 
-    var badge = document.createElement('span');
-    badge.className = 'text-xs shrink-0 rounded-full px-2 py-1 ' + (fixed ? 'bg-orange-500/20 text-orange-300' : 'bg-slate-800 text-slate-300');
-    badge.textContent = fixed ? 'رابط الموقع' : 'الضغطات: ' + (clicks || 0);
-    li.appendChild(badge);
+    if (!fixed) {
+      var badge = document.createElement('span');
+      badge.className = 'text-xs shrink-0 rounded-full px-2 py-1 bg-slate-800 text-slate-300';
+      badge.textContent = 'الضغطات: ' + (clicks || 0);
+      li.appendChild(badge);
+    }
 
     list.appendChild(li);
   }
@@ -210,8 +219,8 @@
       var list = $('linksList');
       list.textContent = '';
       var n = 1;
-      addRow(list, n++, FIXED_URL, 0, true);
-      var seen = {}; seen[normUrl(FIXED_URL)] = 1;
+      var seen = {};
+      FIXED_URLS.forEach(function (u) { seen[normUrl(u)] = 1; addRow(list, n++, u, 0, true); });
       (r.data || []).forEach(function (row) {
         var k = normUrl(row.url);
         if (seen[k] || !/^https?:\/\//i.test(row.url)) return;
@@ -300,7 +309,7 @@
     var name = $('nameInput').value.trim().slice(0, 40) || 'مستخدم مجهول';
     if (!url) { setMsg('أدخل رابط Temu الخاص بك.', 'err'); return; }
     if (!validTemu(url)) { setMsg('الرابط غير صالح. يجب أن يبدأ بـ http أو https وأن يتبع temu.com أو temu.to، دون أي نص إضافي.', 'err'); return; }
-    if (normUrl(url) === normUrl(FIXED_URL)) { setMsg('هذا الرابط مستخدم مسبقاً. أضف رابطك الخاص.', 'err'); return; }
+    if (isFixedUrl(url)) { setMsg('هذا الرابط مستخدم مسبقاً. أضف رابطك الخاص.', 'err'); return; }
     if (!db) { setMsg('تعذر الاتصال بالخادم. حدّث الصفحة وحاول مرة أخرى.', 'err'); return; }
     var btn = $('submitBtn'); btn.disabled = true; btn.textContent = 'جارٍ النشر…';
     try {
