@@ -15,10 +15,28 @@
 <body class="bg-slate-950 text-slate-100 min-h-screen">
 <main class="max-w-xl mx-auto px-4 py-6 sm:py-10">
 
-  <header class="flex items-center justify-between gap-3 mb-6">
+  <header class="flex items-center justify-between gap-3 mb-5">
     <h1 class="text-xl sm:text-2xl font-bold">تبادل روابط Temu</h1>
     <span id="totalBadge" class="text-xs sm:text-sm bg-slate-800 border border-slate-700 rounded-full px-3 py-1">جارٍ التحميل…</span>
   </header>
+
+  <!-- إعلان تطبيق فوز: يظهر في كل الشاشات -->
+  <section id="promo" class="mb-5 rounded-2xl border border-amber-500/60 bg-gradient-to-br from-amber-950/60 to-slate-900 p-4">
+    <div class="flex items-center gap-2 mb-2">
+      <span aria-hidden="true">🔥</span>
+      <h2 class="font-bold text-amber-300 text-lg">هام جداً</h2>
+    </div>
+    <p class="text-sm leading-7 text-slate-100 mb-3">
+      نزّل تطبيق <strong>فوز</strong> واستخدم الكود الخاص بي لتحصل على <strong>5 ريال كاش باك</strong> مع إمكانية مضاعفتها.
+    </p>
+    <div class="flex items-stretch gap-2">
+      <div id="promoCode" dir="ltr" class="flex-1 text-center font-mono font-bold tracking-widest text-lg bg-slate-950 border border-dashed border-amber-500 rounded-xl py-2 select-all">FOZ67883</div>
+      <button id="promoCopy" type="button" class="shrink-0 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl px-4 transition-colors">نسخ الكود</button>
+    </div>
+    <a id="promoLink" href="https://play.google.com/store/apps/details?id=com.foz.app" target="_blank" rel="noopener noreferrer"
+       class="hidden mt-3 block text-center bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl py-3 transition-colors">تحميل تطبيق فوز من Google Play</a>
+    <p class="mt-3 text-xs text-slate-400 leading-6">هذا كود الدعوة الخاص بصاحب الموقع. الشروط والمكافآت حسب سياسة تطبيق فوز، والموقع غير تابع له.</p>
+  </section>
 
   <div id="msg" role="status" class="hidden mb-4 rounded-xl px-4 py-3 text-sm"></div>
 
@@ -93,28 +111,26 @@
   'use strict';
   var SUPABASE_URL = 'https://hzxxnltrqxaxekdivosd.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_Y_TogKUafl5v8WmDHIHiCQ_kAiWs_Az';
-  var FIXED_URLS = [
-    'https://temu.com/u/fG5tBMUXwBmKX',   // الرابط الأول (ثابت)
-    'https://temu.com/u/roxh9ATwz5yAi9J'  // الرابط الثاني (ثابت)
-  ];
-  var TOTAL_LINKS = 5;                 // رابطان ثابتان + 3 روابط ديناميكية
-  var FLOW_KEY = 'temu_flow_v4';
+  var TOTAL_LINKS = 5;                 // كل الروابط الخمسة تُجلب من قاعدة البيانات (بدون تثبيت)
+  var FLOW_KEY = 'temu_flow_v5';
   var DONE_KEY = 'temu_submitted_v2';  // يبقى كما هو حتى لا يُنشر مرتين من نفس الجهاز
+  var PROMO_KEY = 'foz_code_copied';
+  var PROMO_CODE = 'FOZ67883';
   var RETURN_DELAY = 2500;
 
   var db = null;
   try { db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (e) {}
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { v: 4, queue: null, step: 0, pending: false, t: 0, counted: {}, ts: 0 };
+  var state = { v: 5, queue: null, step: 0, pending: false, t: 0, counted: {}, ts: 0 };
   var busy = false;
 
   /* ---------- التخزين ---------- */
   function readStore(store) {
-    try { var s = JSON.parse(store.getItem(FLOW_KEY)); return s && s.v === 4 ? s : null; } catch (e) { return null; }
+    try { var s = JSON.parse(store.getItem(FLOW_KEY)); return s && s.v === 5 ? s : null; } catch (e) { return null; }
   }
   function load() {
-    try { ['temu_flow_v2', 'temu_flow_v3'].forEach(function (k) { localStorage.removeItem(k); sessionStorage.removeItem(k); }); } catch (e) {}
+    try { ['temu_flow_v2', 'temu_flow_v3', 'temu_flow_v4'].forEach(function (k) { localStorage.removeItem(k); sessionStorage.removeItem(k); }); } catch (e) {}
     var a = readStore(window.sessionStorage), b = readStore(window.localStorage);
     var best = a && b ? (a.ts >= b.ts ? a : b) : (a || b);
     if (best) state = best;
@@ -138,34 +154,60 @@
       : 'bg-red-950/50 border-red-700 text-red-200');
   }
 
+  /* ---------- النسخ ---------- */
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) {}
+    var ta = null;
+    try {
+      ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      return !!document.execCommand('copy');
+    } catch (e) { return false; }
+    finally { if (ta && ta.parentNode) ta.parentNode.removeChild(ta); }
+  }
+
+  async function copyPromo() {
+    var ok = await copyText(PROMO_CODE);
+    var btn = $('promoCopy');
+    btn.textContent = ok ? 'تم النسخ ✓' : 'انسخ الكود يدوياً';
+    $('promoLink').classList.remove('hidden');
+    try { localStorage.setItem(PROMO_KEY, '1'); } catch (e) {}
+    setTimeout(function () { btn.textContent = 'نسخ الكود'; }, 2500);
+  }
+
+  async function copySite() {
+    var ok = await copyText(location.origin + location.pathname);
+    $('copyBtn').textContent = ok ? 'تم النسخ ✓' : 'تعذر النسخ';
+    setMsg(ok ? 'تم نسخ رابط الموقع.' : 'تعذر النسخ تلقائياً. انسخ الرابط من شريط العنوان.', ok ? 'ok' : 'err');
+    setTimeout(function () { $('copyBtn').textContent = 'نسخ رابط الموقع'; }, 2500);
+  }
+
   /* ---------- Supabase ---------- */
   function normUrl(u) { return String(u || '').trim().replace(/\/+$/, '').toLowerCase(); }
-  function isFixedUrl(u) {
-    var k = normUrl(u);
-    return FIXED_URLS.some(function (f) { return normUrl(f) === k; });
-  }
 
   async function loadCount() {
     if (!db) { $('totalBadge').textContent = 'غير متصل'; return; }
     try {
       var r = await db.from('links').select('id', { count: 'exact', head: true });
       if (r.error) throw r.error;
-      $('totalBadge').textContent = 'إجمالي الروابط: ' + ((r.count || 0) + FIXED_URLS.length);
+      $('totalBadge').textContent = 'إجمالي الروابط: ' + (r.count || 0);
     } catch (e) { $('totalBadge').textContent = 'إجمالي الروابط: —'; }
   }
 
   async function buildQueue() {
-    var queue = FIXED_URLS.map(function (u) { return { id: null, url: u, fixed: true }; });
+    var queue = [];
     var r = await db.from('links').select('id,url,clicks,created_at')
       .order('clicks', { ascending: true }).order('created_at', { ascending: true }).limit(200);
     if (r.error) throw r.error;
     var seen = {};
-    FIXED_URLS.forEach(function (u) { seen[normUrl(u)] = 1; });
     (r.data || []).forEach(function (row) {
       var k = normUrl(row.url);
       if (queue.length >= TOTAL_LINKS || seen[k] || !/^https?:\/\//i.test(row.url)) return;
       seen[k] = 1;
-      queue.push({ id: row.id, url: row.url, fixed: false });
+      queue.push({ id: row.id, url: row.url });
     });
     return queue;
   }
@@ -181,7 +223,7 @@
   }
 
   /* ---------- قائمة كل الروابط (بدون أسماء) ---------- */
-  function addRow(list, index, url, clicks, fixed) {
+  function addRow(list, index, url, clicks) {
     var li = document.createElement('li');
     li.className = 'flex items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2';
 
@@ -199,12 +241,10 @@
     a.textContent = url;
     li.appendChild(a);
 
-    if (!fixed) {
-      var badge = document.createElement('span');
-      badge.className = 'text-xs shrink-0 rounded-full px-2 py-1 bg-slate-800 text-slate-300';
-      badge.textContent = 'الضغطات: ' + (clicks || 0);
-      li.appendChild(badge);
-    }
+    var badge = document.createElement('span');
+    badge.className = 'text-xs shrink-0 rounded-full px-2 py-1 bg-slate-800 text-slate-300';
+    badge.textContent = 'الضغطات: ' + (clicks || 0);
+    li.appendChild(badge);
 
     list.appendChild(li);
   }
@@ -218,17 +258,15 @@
       if (r.error) throw r.error;
       var list = $('linksList');
       list.textContent = '';
-      var n = 1;
-      var seen = {};
-      FIXED_URLS.forEach(function (u) { seen[normUrl(u)] = 1; addRow(list, n++, u, 0, true); });
+      var n = 1, seen = {};
       (r.data || []).forEach(function (row) {
         var k = normUrl(row.url);
         if (seen[k] || !/^https?:\/\//i.test(row.url)) return;
         seen[k] = 1;
-        addRow(list, n++, row.url, row.clicks, false);
+        addRow(list, n++, row.url, row.clicks);
       });
       $('listCount').textContent = 'العدد: ' + (n - 1);
-      box.classList.remove('hidden');
+      box.classList.toggle('hidden', n === 1);
     } catch (e) { box.classList.add('hidden'); }
   }
 
@@ -238,9 +276,13 @@
     $('progressBox').classList.toggle('hidden', view === 'doneView');
   }
   function progress(step, total) {
-    var cur = Math.min(step + 1, total);
-    var pct = Math.round((step / total) * 100);
-    $('stepLabel').textContent = step >= total ? 'اكتملت الخطوات (' + total + ' من ' + total + ')' : 'الخطوة ' + cur + ' من ' + total;
+    var pct, label;
+    if (!total) { pct = 100; label = 'لا توجد روابط لعرضها حالياً'; }
+    else {
+      pct = Math.round((step / total) * 100);
+      label = step >= total ? 'اكتملت الخطوات (' + total + ' من ' + total + ')' : 'الخطوة ' + (step + 1) + ' من ' + total;
+    }
+    $('stepLabel').textContent = label;
     $('pctLabel').textContent = pct + '%';
     $('barFill').style.width = pct + '%';
     $('bar').setAttribute('aria-valuenow', pct);
@@ -257,7 +299,9 @@
     var total = state.queue.length;
     progress(state.step, total);
     if (state.step >= total) {
-      $('formHint').textContent = 'أنهيت جميع الروابط (' + total + '). انشر رابط Temu الخاص بك ليظهر للزوار القادمين.';
+      $('formHint').textContent = total
+        ? 'أنهيت جميع الروابط (' + total + '). انشر رابط Temu الخاص بك ليظهر للزوار القادمين.'
+        : 'لا توجد روابط لعرضها حالياً. كن أول من ينشر رابطه ليظهر للزوار القادمين.';
       show('formView');
       return;
     }
@@ -278,7 +322,7 @@
     if (!cur) return;
     busy = true;
     var toCount = null;
-    if (!cur.fixed && cur.id != null && !state.counted[cur.id]) { state.counted[cur.id] = 1; toCount = cur.id; }
+    if (cur.id != null && !state.counted[cur.id]) { state.counted[cur.id] = 1; toCount = cur.id; }
     state.step += 1;
     state.pending = false;
     save();
@@ -309,7 +353,6 @@
     var name = $('nameInput').value.trim().slice(0, 40) || 'مستخدم مجهول';
     if (!url) { setMsg('أدخل رابط Temu الخاص بك.', 'err'); return; }
     if (!validTemu(url)) { setMsg('الرابط غير صالح. يجب أن يبدأ بـ http أو https وأن يتبع temu.com أو temu.to، دون أي نص إضافي.', 'err'); return; }
-    if (isFixedUrl(url)) { setMsg('هذا الرابط مستخدم مسبقاً. أضف رابطك الخاص.', 'err'); return; }
     if (!db) { setMsg('تعذر الاتصال بالخادم. حدّث الصفحة وحاول مرة أخرى.', 'err'); return; }
     var btn = $('submitBtn'); btn.disabled = true; btn.textContent = 'جارٍ النشر…';
     try {
@@ -335,26 +378,11 @@
     } finally { btn.disabled = false; btn.textContent = 'نشر الرابط'; }
   }
 
-  async function copySite() {
-    var url = location.origin + location.pathname;
-    try {
-      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(url); }
-      else { throw 0; }
-    } catch (e) {
-      var ta = document.createElement('textarea');
-      ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch (x) {}
-      document.body.removeChild(ta);
-    }
-    $('copyBtn').textContent = 'تم النسخ ✓';
-    setMsg('تم نسخ رابط الموقع.', 'ok');
-    setTimeout(function () { $('copyBtn').textContent = 'نسخ رابط الموقع'; }, 2500);
-  }
-
   /* ---------- التشغيل ---------- */
   async function init() {
     load();
+    try { if (localStorage.getItem(PROMO_KEY)) $('promoLink').classList.remove('hidden'); } catch (e) {}
+    $('promoCopy').addEventListener('click', copyPromo);
     $('openBtn').addEventListener('click', function () {
       if (!state.pending) { state.pending = true; state.t = Date.now(); save(); }
       $('confirmBox').classList.remove('hidden');
@@ -369,7 +397,7 @@
 
     loadCount();
     if (hasSubmitted()) { render(); return; }
-    if (!state.queue) {
+    if (!state.queue || (state.queue.length === 0 && state.step === 0)) {
       if (!db) { setMsg('تعذر الاتصال بالخادم. حدّث الصفحة وحاول مرة أخرى.', 'err'); return; }
       try { state.queue = await buildQueue(); state.step = 0; state.pending = false; state.counted = {}; save(); }
       catch (e) { setMsg('تعذر تحميل الروابط. تأكد من إعداد قاعدة البيانات ثم حدّث الصفحة.', 'err'); return; }
